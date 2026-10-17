@@ -12,7 +12,7 @@ namespace Taskato.Services.WebBridge
                 throw new BridgeRequestException("invalid_period", "统计粒度必须是 day、week 或 month。");
 
             var anchorText = OptionalString(parameters, "anchorDate")
-                ?? DateTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
+                ?? AppTime.Today.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
             if (!DateTime.TryParseExact(
                     anchorText,
                     "yyyy-MM-dd",

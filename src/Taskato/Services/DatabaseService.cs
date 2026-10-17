@@ -221,7 +221,7 @@ namespace Taskato.Services
         /// <returns>今日任务列表</returns>
         public async Task<List<TaskItem>> GetTodayTasksAsync()
         {
-            var todayStart = DateTime.Today;              // 今天 00:00:00
+            var todayStart = AppTime.ToStorage(AppTime.Today);              // 今天 00:00:00
 
             // 获取条件：“今天创建的任务 (无论是否完成) + 过去未完成的任务”
             // 排序规则：1. 优先级降序；2. 手动排序索引升序；3. 创建时间降序
@@ -242,10 +242,11 @@ namespace Taskato.Services
             int statusFilter = 0, string sortField = "CreatedAt",
             bool sortDesc = true, bool priorityFirst = false)
         {
-            var endDateTime = endDate.Date.AddDays(1);
+            var startDateTime = AppTime.ToStorage(startDate.Date);
+            var endDateTime = AppTime.ToStorage(endDate.Date.AddDays(1));
 
             var query = _db.Table<TaskItem>()
-                .Where(t => t.CreatedAt >= startDate.Date && t.CreatedAt < endDateTime);
+                .Where(t => t.CreatedAt >= startDateTime && t.CreatedAt < endDateTime);
 
             var results = await query.ToListAsync();
 
@@ -269,8 +270,8 @@ namespace Taskato.Services
         /// </summary>
         public async Task<List<TaskItem>> GetTasksCompletedOnAsync(DateTime date)
         {
-            var dayStart = date.Date;
-            var dayEnd = dayStart.AddDays(1);
+            var dayStart = AppTime.ToStorage(date.Date);
+            var dayEnd = AppTime.ToStorage(date.Date.AddDays(1));
             return await _db.Table<TaskItem>()
                 .Where(t => t.CompletedAt >= dayStart && t.CompletedAt < dayEnd)
                 .ToListAsync();

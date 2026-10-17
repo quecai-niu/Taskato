@@ -14,7 +14,7 @@ namespace Taskato.Services.WebBridge
     {
         private async Task<object> GetSummaryAsync(JsonElement parameters)
         {
-            var date = OptionalDate(parameters, "date") ?? DateTime.Today;
+            var date = OptionalDate(parameters, "date") ?? AppTime.Today;
             var viewModel = new DailySummaryViewModel(_database) { CurrentDate = date };
             await viewModel.LoadSummaryAsync();
             var focus = await _database.GetPomodoroAnalyticsAsync("day", date);
@@ -78,10 +78,10 @@ namespace Taskato.Services.WebBridge
             var task = await FindTaskAsync(parameters);
             if (task.IsCompleted)
                 throw new BridgeRequestException("already_completed", "任务已经完成，无需重复补充。");
-            var date = OptionalDate(parameters, "date") ?? DateTime.Today;
-            if (date.Date > DateTime.Today)
+            var date = OptionalDate(parameters, "date") ?? AppTime.Today;
+            if (date.Date > AppTime.Today)
                 throw new BridgeRequestException("future_date", "不能为未来日期补充任务。");
-            var completedAt = date.Date.Add(OptionalTime(parameters, "time") ?? DateTime.Now.TimeOfDay);
+            var completedAt = AppTime.ToStorage(date.Date.Add(OptionalTime(parameters, "time") ?? AppTime.Now.TimeOfDay));
             var duration = OptionalInt(parameters, "durationMinutes");
             if (duration is <= 0)
                 throw new BridgeRequestException("invalid_duration", "耗时必须是大于 0 的分钟数。");
@@ -94,14 +94,14 @@ namespace Taskato.Services.WebBridge
 
         private async Task<object> CopySummaryAsync(JsonElement parameters)
         {
-            var text = await BuildSummaryTextAsync(OptionalDate(parameters, "date") ?? DateTime.Today);
+            var text = await BuildSummaryTextAsync(OptionalDate(parameters, "date") ?? AppTime.Today);
             System.Windows.Clipboard.SetText(text);
             return new { copied = true };
         }
 
         private async Task<object> ExportSummaryAsync(JsonElement parameters)
         {
-            var date = OptionalDate(parameters, "date") ?? DateTime.Today;
+            var date = OptionalDate(parameters, "date") ?? AppTime.Today;
             var dialog = new Microsoft.Win32.SaveFileDialog
             {
                 Filter = "文本文件|*.txt",
@@ -155,8 +155,8 @@ namespace Taskato.Services.WebBridge
 
         private async Task<object> SearchHistoryAsync(JsonElement parameters)
         {
-            var start = OptionalDate(parameters, "startDate") ?? DateTime.Today.AddMonths(-1);
-            var end = OptionalDate(parameters, "endDate") ?? DateTime.Today;
+            var start = OptionalDate(parameters, "startDate") ?? AppTime.Today.AddMonths(-1);
+            var end = OptionalDate(parameters, "endDate") ?? AppTime.Today;
             var tasks = await _database.SearchTasksAsync(
                 start, end,
                 OptionalString(parameters, "keyword") ?? string.Empty,
@@ -169,8 +169,8 @@ namespace Taskato.Services.WebBridge
 
         private async Task<object> GetHistoryEventsAsync(JsonElement parameters)
         {
-            var start = OptionalDate(parameters, "startDate") ?? DateTime.Today.AddMonths(-1);
-            var end = OptionalDate(parameters, "endDate") ?? DateTime.Today;
+            var start = OptionalDate(parameters, "startDate") ?? AppTime.Today.AddMonths(-1);
+            var end = OptionalDate(parameters, "endDate") ?? AppTime.Today;
             if (end < start)
                 throw new BridgeRequestException("invalid_date_range", "结束日期不能早于开始日期。");
 
@@ -189,13 +189,13 @@ namespace Taskato.Services.WebBridge
             {
                 Filter = "CSV 文件|*.csv",
                 DefaultExt = ".csv",
-                FileName = $"Taskato_历史任务_{DateTime.Now:yyyyMMdd_HHmmss}"
+                FileName = $"Taskato_历史任务_{AppTime.Now:yyyyMMdd_HHmmss}"
             };
             if (dialog.ShowDialog() != true) return new { exported = false };
 
             var csv = new StringBuilder("发生时间,事件,任务内容,说明\r\n");
             foreach (var item in events)
-                csv.AppendLine($"\"{item.OccurredAt:yyyy-MM-dd HH:mm:ss}\",\"{item.EventLabel}\",\"{item.Title.Replace("\"", "\"\"")}\",\"{item.Detail.Replace("\"", "\"\"")}\"");
+                csv.AppendLine($"\"{AppTime.FromStorage(item.OccurredAt):yyyy-MM-dd HH:mm:ss}\",\"{item.EventLabel}\",\"{item.Title.Replace("\"", "\"\"")}\",\"{item.Detail.Replace("\"", "\"\"")}\"");
             await File.WriteAllTextAsync(dialog.FileName, csv.ToString(), new UTF8Encoding(true));
             return new { exported = true };
         }

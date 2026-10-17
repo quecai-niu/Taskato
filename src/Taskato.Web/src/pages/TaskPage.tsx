@@ -1,3 +1,4 @@
+import { appDateTimeToIso, formatAppDate, formatAppTime, formatAppDateTime, toAppTimeInput } from "../time";
 import { taskDetails, taskTitle } from "../taskText";
 import {
   useCallback,
@@ -835,7 +836,7 @@ function toDateTimeFields(value: string | Date): { date: string; time: string } 
   const date = new Date(value);
   return {
     date: toLocalDateInput(date),
-    time: date.toTimeString().slice(0, 5),
+    time: toAppTimeInput(date),
   };
 }
 
@@ -891,7 +892,7 @@ function ProgressEditorDialog({
           taskId,
           note,
           durationMinutes,
-          completedAt: new Date(`${date}T${time}:00`).toISOString(),
+          completedAt: appDateTimeToIso(date, time),
         });
       }
       await onSaved();
@@ -2866,7 +2867,7 @@ export function TaskPage({
                   />
                   <span className="meta-item">
                     <CalendarBlank size={16} />
-                    {new Date(selected.createdAt).toLocaleDateString()}
+                    {formatAppDate(selected.createdAt)}
                   </span>
                 </div>
                 <section className="content-section">
@@ -3090,18 +3091,18 @@ export function TaskPage({
                   <article className="progress-record-row" key={record.id}>
                     <div className="progress-record-time">
                       <strong>
-                        {new Date(record.completedAt).toLocaleDateString([], {
+                        {formatAppDate(record.completedAt, {
                           month: "2-digit",
                           day: "2-digit",
                         })}
                       </strong>
                       <span>
-                        {new Date(record.startedAt).toLocaleTimeString([], {
+                        {formatAppTime(record.startedAt, {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
                         {"–"}
-                        {new Date(record.completedAt).toLocaleTimeString([], {
+                        {formatAppTime(record.completedAt, {
                           hour: "2-digit",
                           minute: "2-digit",
                         })}
@@ -3114,7 +3115,7 @@ export function TaskPage({
                         {record.endReasonDisplay} · 记录于{
                           " "
                         }
-                        {new Date(record.createdAt).toLocaleString([], {
+                        {formatAppDateTime(record.createdAt, {
                           month: "2-digit",
                           day: "2-digit",
                           hour: "2-digit",
@@ -3271,7 +3272,7 @@ export function TaskPage({
                   <dt>{selected?.hasChildren ? "最近推进（含子任务）" : "最近推进"}</dt>
                   <dd>
                     {progressResult?.lastProgressAt
-                      ? new Date(progressResult.lastProgressAt).toLocaleString([], {
+                      ? formatAppDateTime(progressResult.lastProgressAt, {
                           month: "2-digit",
                           day: "2-digit",
                           hour: "2-digit",

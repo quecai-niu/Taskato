@@ -14,7 +14,7 @@ namespace Taskato.Services.WebBridge
             var c = _settings.Config;
             return new
             {
-                c.WorkMinutes, c.RestMinutes, c.AppearanceMode,
+                c.WorkMinutes, c.RestMinutes, c.AppearanceMode, c.TimeZoneOffsetMinutes,
                 c.TimelinePauseThresholdMinutes,
                 c.ThemePrimaryColor, c.ThemeSecondaryColor, c.SelectedColorIndex,
                 c.AutoStartNextPomodoro, c.EnableToastTimer, c.ToastActionDelaySeconds,
@@ -28,9 +28,15 @@ namespace Taskato.Services.WebBridge
             };
         }
 
-        private object SaveSettings(JsonElement parameters)
+        private async Task<object> SaveSettingsAsync(JsonElement parameters)
         {
             var c = _settings.Config;
+            var hasTimeZoneOffset = parameters.ValueKind == JsonValueKind.Object && parameters.TryGetProperty("timeZoneOffsetMinutes", out _);
+            var requestedTimeZoneOffset = OptionalInt(parameters, "timeZoneOffsetMinutes");
+            var timeZoneOffset = requestedTimeZoneOffset ?? c.TimeZoneOffsetMinutes;
+            if ((hasTimeZoneOffset && !requestedTimeZoneOffset.HasValue) || !AppTime.IsValidOffset(timeZoneOffset))
+                throw new BridgeRequestException("invalid_time_zone", "软件时区应在 UTC-12:00 至 UTC+14:00 之间，以 15 分钟为单位。");
+            var previousOffset = c.TimeZoneOffsetMinutes;
             c.WorkMinutes = ClampedOptionalInt(parameters, "workMinutes", c.WorkMinutes, 1, 240);
             c.RestMinutes = ClampedOptionalInt(parameters, "restMinutes", c.RestMinutes, 1, 30);
             c.TimelinePauseThresholdMinutes = ClampedOptionalInt(
@@ -67,9 +73,15 @@ namespace Taskato.Services.WebBridge
             c.SelectedColorIndex = ClampedOptionalInt(parameters, "selectedColorIndex", c.SelectedColorIndex, 0, 6);
             if (OptionalBool(parameters, "autoStartEnabled") is { } autoStartEnabled)
                 AutoStartService.SetAutoStart(autoStartEnabled);
+            c.TimeZoneOffsetMinutes = timeZoneOffset;
             if (!_settings.Save())
+            {
+                c.TimeZoneOffsetMinutes = previousOffset;
                 throw new BridgeRequestException("settings_write_failed", "设置无法写入本地文件，请检查数据目录权限。");
-            _taskWorkspace.ApplySettingsFromConfig();
+            }
+            if (hasTimeZoneOffset)
+                AppTime.OffsetMinutes = timeZoneOffset;
+            await _taskWorkspace.ApplySettingsFromConfigAsync(previousOffset != timeZoneOffset);
             ApplyNativeTheme(c.ThemePrimaryColor, c.ThemeSecondaryColor);
             PostEvent("settings.changed", GetSettings());
             return GetSettings();
@@ -177,7 +189,7 @@ namespace Taskato.Services.WebBridge
             {
                 Filter = "Taskato 备份|*.taskato-backup",
                 DefaultExt = ".taskato-backup",
-                FileName = $"Taskato_备份_{DateTime.Now:yyyyMMdd_HHmmss}"
+                FileName = $"Taskato_备份_{AppTime.Now:yyyyMMdd_HHmmss}"
             };
             if (dialog.ShowDialog() != true) return new { created = false };
 

@@ -1,3 +1,4 @@
+import { formatAppDateTime } from "../time";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CaretRight, ClockCounterClockwise } from "@phosphor-icons/react";
 import { bridge, type PomodoroTimelineDto, type PomodoroTimelineResult, type SettingsDto, type TimerDto } from "../bridge";
@@ -178,12 +179,12 @@ export function PomodoroTimeline({ timerId, timer }: { timerId?: string; timer?:
                 <li key={entry.id} className={`pomodoro-timeline-event ${entry.kind} ${phaseEvent?.className ?? ""}`}>
                   <div className="pomodoro-timeline-event-heading">
                     <strong>{phaseEvent ? phaseEvent.title : entry.title}</strong>
-                    <time dateTime={entry.occurredAt}>{new Date(entry.occurredAt).toLocaleString("zh-CN", {
+                    <time dateTime={entry.occurredAt}>{formatAppDateTime(entry.occurredAt, {
                       year: "numeric", month: "2-digit", day: "2-digit",
                       hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false,
                     })}</time>
                   </div>
-                  {entry.startedAt && <small>起止 {new Date(entry.startedAt).toLocaleString("zh-CN", { hour12: false })} — {new Date(entry.occurredAt).toLocaleString("zh-CN", { hour12: false })}</small>}
+                  {entry.startedAt && <small>起止 {formatAppDateTime(entry.startedAt, { hour12: false })} — {formatAppDateTime(entry.occurredAt, { hour12: false })}</small>}
                   {showDuration && <small>{durationLabel} {elapsedLabel(entry.durationSeconds!)}</small>}
                   {mode === "detailed" && entry.detail && <p>{entry.detail}</p>}
                   {mode === "detailed" && entry.taskTitle && <p className="pomodoro-timeline-task">{taskTitle(entry.taskTitle)}</p>}

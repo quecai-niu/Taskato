@@ -25,7 +25,7 @@ namespace Taskato.Services.WebBridge
         private readonly WorkspaceContextService _workspaceContext;
         private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
         {
-            Converters = { new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
+            Converters = { new AppDateTimeJsonConverter(), new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
         };
         private CoreWebView2? _webView;
         private System.Windows.Media.MediaPlayer? _previewMediaPlayer;
@@ -143,7 +143,7 @@ namespace Taskato.Services.WebBridge
                 "history.export" => await ExportHistoryAsync(request.Params),
                 "focus.analytics" => await GetFocusAnalyticsAsync(request.Params),
                 "settings.get" => GetSettings(),
-                "settings.save" => SaveSettings(request.Params),
+                "settings.save" => await SaveSettingsAsync(request.Params),
                 "settings.chooseSound" => ChooseCustomSound(),
                 "settings.previewSound" => PreviewSound(request.Params),
                 "settings.testFeishu" => await TestFeishuAsync(request.Params),
@@ -164,7 +164,7 @@ namespace Taskato.Services.WebBridge
         {
             var tasks = PrepareTaskTree(await _database.GetTaskTreeItemsAsync());
             var imageTaskIds = await _database.GetTaskIdsWithImagesAsync();
-            var visibleTaskIds = CurrentTaskVisibility.GetVisibleTaskIds(tasks, DateTime.Today);
+            var visibleTaskIds = CurrentTaskVisibility.GetVisibleTaskIds(tasks, AppTime.Today);
             var visibleTasks = tasks.Where(task => visibleTaskIds.Contains(task.Id)).ToList();
             var selectedTaskId = _taskWorkspace.SelectedTask?.Id;
             if (!selectedTaskId.HasValue || !visibleTaskIds.Contains(selectedTaskId.Value))
@@ -282,7 +282,7 @@ namespace Taskato.Services.WebBridge
                 .ToList();
             var activities = (await _database.SearchActivityRecordsAsync(
                     new DateTime(2000, 1, 1),
-                    DateTime.Today,
+                    AppTime.Today,
                     keyword,
                     "all",
                     sortDescending: true))

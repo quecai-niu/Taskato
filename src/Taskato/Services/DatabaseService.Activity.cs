@@ -79,9 +79,10 @@ namespace Taskato.Services
             string eventFilter,
             bool sortDescending)
         {
-            var dayEnd = endDate.Date.AddDays(1);
+            var dayStart = AppTime.ToStorage(startDate.Date);
+            var dayEnd = AppTime.ToStorage(endDate.Date.AddDays(1));
             var records = await _db.Table<TaskActivityRecord>()
-                .Where(record => record.OccurredAt >= startDate.Date && record.OccurredAt < dayEnd)
+                .Where(record => record.OccurredAt >= dayStart && record.OccurredAt < dayEnd)
                 .ToListAsync();
 
             if (!string.IsNullOrWhiteSpace(keyword))

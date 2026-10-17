@@ -205,6 +205,7 @@ const settings: SettingsDto = {
   workMinutes: 25,
   restMinutes: 5,
   timelinePauseThresholdMinutes: 1,
+  timeZoneOffsetMinutes: 480,
   appearanceMode: "dark",
   themePrimaryColor: "#7775F5",
   themeSecondaryColor: "#A855F7",

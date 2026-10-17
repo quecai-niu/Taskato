@@ -388,8 +388,8 @@ namespace Taskato.Services
 
         public async Task<List<TaskCompletionRecord>> GetCompletionRecordsOnAsync(DateTime date)
         {
-            var dayStart = date.Date;
-            var dayEnd = dayStart.AddDays(1);
+            var dayStart = AppTime.ToStorage(date.Date);
+            var dayEnd = AppTime.ToStorage(date.Date.AddDays(1));
             var records = await _db.Table<TaskCompletionRecord>()
                 .Where(record => record.CompletedAt >= dayStart && record.CompletedAt < dayEnd)
                 .OrderBy(record => record.CompletedAt)
@@ -410,9 +410,10 @@ namespace Taskato.Services
             DateTime startDate,
             DateTime endDate)
         {
-            var dayEnd = endDate.Date.AddDays(1);
+            var dayStart = AppTime.ToStorage(startDate.Date);
+            var dayEnd = AppTime.ToStorage(endDate.Date.AddDays(1));
             var records = await _db.Table<TaskCompletionRecord>()
-                .Where(record => record.CompletedAt >= startDate.Date && record.CompletedAt < dayEnd)
+                .Where(record => record.CompletedAt >= dayStart && record.CompletedAt < dayEnd)
                 .OrderByDescending(record => record.CompletedAt)
                 .ToListAsync();
 

@@ -24,7 +24,7 @@ namespace Taskato.ViewModels
         private readonly DatabaseService _dbService;
         public DatabaseService DatabaseService => _dbService;
 
-        private DateTime _currentDate = DateTime.Today;
+        private DateTime _currentDate = AppTime.Today;
         public DateTime CurrentDate
         {
             get => _currentDate;
@@ -102,7 +102,7 @@ namespace Taskato.ViewModels
             GoPrevCommand = new RelayCommand(_ => CurrentDate = CurrentDate.AddDays(-1));
             GoNextCommand = new RelayCommand(_ =>
             {
-                if (CurrentDate < DateTime.Today)
+                if (CurrentDate < AppTime.Today)
                     CurrentDate = CurrentDate.AddDays(1);
             });
             CopyCommand = new RelayCommand(_ => System.Windows.Clipboard.SetText(BuildSummaryText()));
@@ -121,7 +121,7 @@ namespace Taskato.ViewModels
             HighPriorityCompleted = records.Count(record => record.PrioritySnapshot >= 2);
             TotalDurationMinutes = records.Sum(record => record.DurationMinutes ?? 0);
 
-            var dayLabel = CurrentDate.Date == DateTime.Today ? "今天" : "这一天";
+            var dayLabel = CurrentDate.Date == AppTime.Today ? "今天" : "这一天";
             SummaryLine = CompletedCount == 0
                 ? $"{dayLabel}没有完成任务记录。"
                 : $"{dayLabel}完成了 {LeafCompletedCount} 个叶子任务，并手动确认 {ParentAchievementCount} 个父级成果。";
@@ -167,7 +167,7 @@ namespace Taskato.ViewModels
         private async Task BackfillTaskAsync()
         {
             var completionDate = CurrentDate.Date;
-            if (completionDate > DateTime.Today)
+            if (completionDate > AppTime.Today)
             {
                 MessageBox.Show(
                     GetOwnerWindow(),
@@ -256,9 +256,9 @@ namespace Taskato.ViewModels
 
         private static DateTime BuildCompletionTime(DateTime completionDate)
         {
-            return completionDate.Date == DateTime.Today
+            return completionDate.Date == AppTime.Today
                 ? DateTime.Now
-                : completionDate.Date.Add(DateTime.Now.TimeOfDay);
+                : AppTime.ToStorage(completionDate.Date.Add(AppTime.Now.TimeOfDay));
         }
 
         private static Window? GetOwnerWindow()

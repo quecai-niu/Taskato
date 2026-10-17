@@ -143,7 +143,11 @@ namespace Taskato.Services.WebBridge
             DateTime fallback)
         {
             var value = OptionalString(parameters, name);
-            return DateTime.TryParse(value, out var parsed) ? parsed : fallback;
+            if (string.IsNullOrWhiteSpace(value)) return fallback;
+            if (!DateTime.TryParse(value, System.Globalization.CultureInfo.InvariantCulture,
+                    System.Globalization.DateTimeStyles.RoundtripKind, out var parsed))
+                throw new BridgeRequestException("invalid_date_time", "推进时间格式无效。");
+            return parsed.Kind == DateTimeKind.Unspecified ? AppTime.ToStorage(parsed) : parsed.ToLocalTime();
         }
 
         private static TaskProgressBridgeDto ToProgressDto(

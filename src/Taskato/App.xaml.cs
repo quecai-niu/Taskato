@@ -92,6 +92,7 @@ namespace Taskato
             _settingsService = string.IsNullOrWhiteSpace(dataDirectory)
                 ? new SettingsService()
                 : new SettingsService(System.IO.Path.Combine(resolvedDataDirectory, "settings.json"));
+            AppTime.OffsetMinutes = _settingsService.Config.TimeZoneOffsetMinutes;
             ApplySavedTheme();
 
             // ---- 0.2 初始化飞书通知服务 ----

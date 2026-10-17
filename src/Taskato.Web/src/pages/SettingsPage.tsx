@@ -8,6 +8,7 @@ import {
   Timer,
 } from "@phosphor-icons/react";
 import { bridge, type SettingsDto } from "../bridge";
+import { formatTimeZone } from "../time";
 import { applyTheme } from "../ui";
 
 function Toggle({ value, onChange, label }: { value: boolean; onChange(value: boolean): void; label: string }) {
@@ -170,6 +171,11 @@ export function SettingsPage({ reportError }: { reportError(error: unknown): voi
       });
   };
   const save = async () => {
+    if (!Number.isInteger(settings.timeZoneOffsetMinutes) || settings.timeZoneOffsetMinutes < -720 || settings.timeZoneOffsetMinutes > 840 || settings.timeZoneOffsetMinutes % 15 !== 0) {
+      setSaveStatus("error");
+      reportError(new Error("请选择有效的软件时区。"));
+      return;
+    }
     if (!Number.isInteger(settings.timelinePauseThresholdMinutes) || settings.timelinePauseThresholdMinutes < 0 || settings.timelinePauseThresholdMinutes > 60) {
       setSaveStatus("error");
       reportError(new Error("时间链暂停忽略阈值应为 0–60 的整数分钟。"));
@@ -307,6 +313,7 @@ export function SettingsPage({ reportError }: { reportError(error: unknown): voi
           </section>
 
           <section id="settings-system"><div><h3>系统</h3><p>启动、Toast 与多番茄钟行为。</p></div>
+            <div className="setting-row"><div><strong>软件时区</strong><span>默认 UTC+08:00；保存后时间显示和每日统计按所选时区生效</span></div><select className="text-input" aria-label="软件时区" value={settings.timeZoneOffsetMinutes} onChange={(event) => patch("timeZoneOffsetMinutes", Number(event.target.value))}>{Array.from({ length: 105 }, (_, index) => index * 15 - 720).map((offset) => <option key={offset} value={offset}>{formatTimeZone(offset)}</option>)}</select></div>
             <div className="setting-row"><div><strong>开机自动启动</strong><span>登录 Windows 后启动 Taskato</span></div><Toggle label="开机自动启动" value={settings.autoStartEnabled} onChange={(v) => patch("autoStartEnabled", v)} /></div>
             <div className="setting-row"><div><strong>自动开始下一轮</strong></div><Toggle label="自动开始下一轮" value={settings.autoStartNextPomodoro} onChange={(v) => patch("autoStartNextPomodoro", v)} /></div>
             <div className="setting-row"><div><strong>Toast 显示计时</strong></div><Toggle label="Toast 显示计时" value={settings.enableToastTimer} onChange={(v) => patch("enableToastTimer", v)} /></div>

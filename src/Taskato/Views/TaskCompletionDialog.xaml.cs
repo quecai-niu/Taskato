@@ -2,6 +2,7 @@ using System.Text.RegularExpressions;
 using System.Windows;
 using System.Windows.Input;
 using Taskato.Models;
+using Taskato.Services;
 using Taskato.Utils;
 
 namespace Taskato.Views
@@ -70,7 +71,7 @@ namespace Taskato.Views
             TaskPickerPanel.Visibility = Visibility.Collapsed;
             SingleTaskPanel.Visibility = Visibility.Visible;
             TaskTitleText.Text = task.DisplayTitle;
-            CompletionDateText.Text = FormatDate(DateTime.Today);
+            CompletionDateText.Text = FormatDate(AppTime.Today);
             SelectedTask = task;
             DurationPanel.Visibility = hasChildren ? Visibility.Collapsed : Visibility.Visible;
             if (hasChildren) ConfirmButton.Focus();

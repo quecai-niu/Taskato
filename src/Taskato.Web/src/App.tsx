@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { setAppTimeZone } from "./time";
 import { X } from "@phosphor-icons/react";
 import { bridge, type SettingsDto } from "./bridge";
 import {
@@ -41,6 +42,8 @@ export function App() {
       return null;
     }
   });
+  const [settingsReady, setSettingsReady] = useState(false);
+  const [timeZoneOffset, setTimeZoneOffset] = useState(480);
   const [activePage, setActivePage] = useState<PageId>("tasks");
   const [error, setError] = useState<string | null>(null);
   const [pageRefreshVersion, setPageRefreshVersion] = useState(0);
@@ -117,6 +120,9 @@ export function App() {
     void bridge
       .request<SettingsDto>("settings.get")
       .then((settings) => {
+        setAppTimeZone(settings.timeZoneOffsetMinutes);
+        setTimeZoneOffset(settings.timeZoneOffsetMinutes);
+        setSettingsReady(true);
         setAppearanceMode(settings.appearanceMode);
         applyTheme(settings);
       })
@@ -133,6 +139,9 @@ export function App() {
       "settings.changed",
       (payload) => {
         const settings = payload as SettingsDto;
+        setAppTimeZone(settings.timeZoneOffsetMinutes);
+        setTimeZoneOffset(settings.timeZoneOffsetMinutes);
+        setSettingsReady(true);
         setAppearanceMode(settings.appearanceMode);
         applyTheme(settings);
       },
@@ -141,7 +150,7 @@ export function App() {
       unsubscribeNavigation();
       unsubscribeSettings();
     };
-  }, [reportError]);
+  }, [pageRefreshVersion, reportError]);
 
   useEffect(() => {
     const handler = (event: KeyboardEvent) => {
@@ -181,9 +190,10 @@ export function App() {
               .catch(reportError);
           }}
         />
-        {activePage === "tasks" && (
+        {!settingsReady && <div className="full-page"><p>正在加载设置…</p></div>}
+        {settingsReady && activePage === "tasks" && (
           <TaskPage
-            key={`tasks-${pageRefreshVersion}`}
+            key={`tasks-${pageRefreshVersion}-${timeZoneOffset}`}
             reportError={reportError}
             requestedTaskId={requestedTaskId}
             sessionSelectedTaskId={sessionSelectedTaskId}
@@ -195,27 +205,27 @@ export function App() {
             onRequestedTaskHandled={handleRequestedTaskHandled}
           />
         )}
-        {activePage === "summary" && (
+        {settingsReady && activePage === "summary" && (
           <SummaryPage
-            key={`summary-${pageRefreshVersion}`}
+            key={`summary-${pageRefreshVersion}-${timeZoneOffset}`}
             reportError={reportError}
             onOpenTask={openTask}
           />
         )}
-        {activePage === "focus" && (
+        {settingsReady && activePage === "focus" && (
           <FocusAnalyticsPage
-            key={`focus-${pageRefreshVersion}`}
+            key={`focus-${pageRefreshVersion}-${timeZoneOffset}`}
             reportError={reportError}
           />
         )}
-        {activePage === "history" && (
+        {settingsReady && activePage === "history" && (
           <HistoryPage
-            key={`history-${pageRefreshVersion}`}
+            key={`history-${pageRefreshVersion}-${timeZoneOffset}`}
             reportError={reportError}
             onOpenTask={openTask}
           />
         )}
-        {activePage === "settings" && (
+        {settingsReady && activePage === "settings" && (
           <SettingsPage
             key={`settings-${pageRefreshVersion}`}
             reportError={reportError}

@@ -14,6 +14,7 @@ import {
   type FocusAnalyticsCellDto,
   type FocusAnalyticsResult,
 } from "../bridge";
+import { shiftCalendarDate } from "../time";
 import { IconButton, toLocalDateInput, useBridgeRefresh } from "../ui";
 
 type FocusPeriod = "day" | "week" | "month";
@@ -55,11 +56,7 @@ export function FocusAnalyticsPage({
   useBridgeRefresh("focus.changed", () => void load());
 
   const shiftPeriod = (direction: -1 | 1) => {
-    const value = new Date(`${anchorDate}T12:00:00`);
-    if (period === "day") value.setDate(value.getDate() + direction);
-    else if (period === "week") value.setDate(value.getDate() + direction * 7);
-    else value.setMonth(value.getMonth() + direction);
-    setAnchorDate(toLocalDateInput(value));
+    setAnchorDate(shiftCalendarDate(anchorDate, period === "month" ? 0 : direction * (period === "week" ? 7 : 1), period === "month" ? direction : 0));
   };
 
   return (

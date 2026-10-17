@@ -1,3 +1,4 @@
+import { formatAppDateTime } from "../time";
 import { taskTitle } from "../taskText";
 import {
   useCallback,
@@ -181,7 +182,7 @@ export function HistoryPage({
         </header>
         {rows.map((item) => (
           <div className="history-row" key={item.id}>
-            <time>{new Date(item.occurredAt).toLocaleString()}</time>
+            <time>{formatAppDateTime(item.occurredAt)}</time>
             <span className={`event-label ${item.tone}`}>
               {item.eventLabel}
             </span>

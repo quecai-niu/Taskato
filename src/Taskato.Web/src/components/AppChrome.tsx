@@ -1,3 +1,4 @@
+import { formatAppDate } from "../time";
 import { taskTitle } from "../taskText";
 import { useEffect, useState, type MouseEvent } from "react";
 import {
@@ -93,9 +94,7 @@ export function TopBar({
     <header className="top-bar" onMouseDown={drag}>
       <div className="top-bar-copy">
         <span className="eyebrow">
-          {new Intl.DateTimeFormat("zh-CN", { dateStyle: "full" }).format(
-            new Date(),
-          )}
+          {formatAppDate(new Date(), { dateStyle: "full" })}
         </span>
         <h1>{title}</h1>
       </div>

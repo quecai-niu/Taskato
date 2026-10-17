@@ -15,7 +15,7 @@ using Taskato.Services;
 using Taskato.Services.WebBridge;
 using Taskato.ViewModels;
 
-internal static class Program
+internal static partial class Program
 {
     [STAThread]
     private static async Task Main()
@@ -25,6 +25,9 @@ internal static class Program
         if (Application.Current is null)
             _ = new Application();
 
+        await RunAppTimeTestsAsync();
+        // 既有测试使用系统本地时间夹具；时区行为在独立测试中覆盖。
+        AppTime.OffsetMinutes = (int)TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
         RunCurrentTaskVisibilityTests();
         RunPomodoroElapsedTimeTests();
         RunPomodoroPersistenceTests();
@@ -809,6 +812,50 @@ internal static class Program
                 });
                 Assert(!invalidAppearance.Ok && invalidAppearance.Error?.Code == "invalid_appearance",
                     "未知外观模式必须返回结构化校验错误。");
+
+                var originalTimeOffset = AppTime.OffsetMinutes;
+                var timeZone = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "settings-time-zone", Method = "settings.save",
+                    Params = JsonSerializer.SerializeToElement(new { timeZoneOffsetMinutes = 345 })
+                });
+                Assert(timeZone.Ok && AppTime.OffsetMinutes == 345 &&
+                       new SettingsService(bridgeSettingsPath).Config.TimeZoneOffsetMinutes == 345,
+                    "软件时区必须经桥接持久化并立即应用。");
+                var invalidTimeZone = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "settings-time-zone-invalid", Method = "settings.save",
+                    Params = JsonSerializer.SerializeToElement(new { timeZoneOffsetMinutes = 841 })
+                });
+                Assert(!invalidTimeZone.Ok && invalidTimeZone.Error?.Code == "invalid_time_zone" &&
+                       settings.Config.TimeZoneOffsetMinutes == 345 && AppTime.OffsetMinutes == 345,
+                    "非法时区必须拒绝且不得污染已经保存的配置。");
+                var timezoneTask = await AddTaskAsync(database, "验证时区补录");
+                var backfillDate = AppTime.Today.AddDays(-1);
+                var timeZoneBackfill = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "time-zone-backfill", Method = "summary.backfill",
+                    Params = JsonSerializer.SerializeToElement(new
+                    {
+                        taskId = timezoneTask.Id, date = backfillDate.ToString("yyyy-MM-dd"), time = "09:40"
+                    })
+                });
+                Assert(timeZoneBackfill.Ok &&
+                       (await database.GetTaskByIdAsync(timezoneTask.Id))!.CompletedAt ==
+                           AppTime.ToStorage(backfillDate.AddHours(9).AddMinutes(40)),
+                    "每日总结补录必须把所选软件时间转换为存储时间。");
+                var timeZoneProgress = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "time-zone-progress", Method = "progress.create",
+                    Params = JsonSerializer.SerializeToElement(new
+                    {
+                        durationMinutes = 25, completedAt = "2026-07-30T00:15:00+08:00"
+                    })
+                });
+                Assert(timeZoneProgress.Ok && timeZoneProgress.Result is TaskProgressBridgeDto timeZoneRecord &&
+                       timeZoneRecord.CompletedAt == new DateTimeOffset(2026, 7, 29, 16, 15, 0, TimeSpan.Zero).LocalDateTime,
+                    "推进补录必须尊重输入时间的偏移，不能按电脑时区重解释。");
+                AppTime.OffsetMinutes = originalTimeOffset;
 
             }
             finally

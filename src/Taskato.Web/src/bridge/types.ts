@@ -192,6 +192,7 @@ export interface SummaryResult {
 }
 
 export interface SettingsDto {
+  timeZoneOffsetMinutes: number;
   autoStartEnabled: boolean;
   workMinutes: number;
   restMinutes: number;

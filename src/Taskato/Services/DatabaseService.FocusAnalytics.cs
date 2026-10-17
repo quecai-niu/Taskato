@@ -436,14 +436,14 @@ namespace Taskato.Services
         }
 
         private static DateTime LocalToUtc(DateTime value) =>
-            TimeZoneInfo.ConvertTimeToUtc(DateTime.SpecifyKind(value, DateTimeKind.Unspecified));
+            AppTime.AtOffset(value).UtcDateTime;
 
         private static DateTime UtcToLocal(DateTime value) =>
-            TimeZoneInfo.ConvertTimeFromUtc(DateTime.SpecifyKind(value, DateTimeKind.Utc), TimeZoneInfo.Local);
+            new DateTimeOffset(DateTime.SpecifyKind(value, DateTimeKind.Utc)).ToOffset(AppTime.Offset).DateTime;
 
         private static string ToLocalIso(DateTime localValue)
         {
-            var offset = TimeZoneInfo.Local.GetUtcOffset(localValue);
+            var offset = AppTime.Offset;
             return new DateTimeOffset(DateTime.SpecifyKind(localValue, DateTimeKind.Unspecified), offset)
                 .ToString("yyyy-MM-dd'T'HH:mm:sszzz");
         }

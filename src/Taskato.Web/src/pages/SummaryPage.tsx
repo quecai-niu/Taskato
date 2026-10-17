@@ -1,3 +1,4 @@
+import { formatAppTime, toAppTimeInput, shiftCalendarDate } from "../time";
 import { taskTitle, taskPath, parentTaskPath } from "../taskText";
 import {
   useCallback,
@@ -333,14 +334,13 @@ export function SummaryPage({
     }
   };
   const shift = (days: number) => {
-    const value = new Date(`${date}T00:00:00`);
-    value.setDate(value.getDate() + days);
-    if (value <= new Date()) {
+    const value = shiftCalendarDate(date, days);
+    if (value <= toLocalDateInput()) {
       closeProgressContextMenu();
       setIsManagingProgress(false);
       setSelectedProgressIds(new Set());
       setPendingProgressDelete(null);
-      setDate(toLocalDateInput(value));
+      setDate(value);
     }
   };
   const runSummaryOperation = async (
@@ -469,7 +469,7 @@ export function SummaryPage({
                         <span className="achievement-kind">{item.kindDisplay}</span>
                         <small>{item.durationDisplay}</small>
                         <time>
-                          {new Date(item.completedAt).toLocaleTimeString([], {
+                          {formatAppTime(item.completedAt, {
                             hour: "2-digit",
                             minute: "2-digit",
                           })}
@@ -583,7 +583,7 @@ export function SummaryPage({
                     {record.isDurationAdjusted ? " · 已调整" : ""}
                   </small>
                   <time>
-                    {new Date(record.completedAt).toLocaleTimeString([], {
+                    {formatAppTime(record.completedAt, {
                       hour: "2-digit",
                       minute: "2-digit",
                     })}
@@ -821,7 +821,7 @@ function BackfillDialog({
   const [tasks, setTasks] = useState<TaskDto[]>([]);
   const [taskId, setTaskId] = useState<number | null>(null);
   const [duration, setDuration] = useState("");
-  const [time, setTime] = useState(new Date().toTimeString().slice(0, 5));
+  const [time, setTime] = useState(toAppTimeInput());
   useEffect(() => {
     void bridge
       .request<TaskDto[]>("summary.candidates")

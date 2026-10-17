@@ -1690,6 +1690,27 @@ describe("独立业务页面", () => {
     });
   });
 
+  it("软件时区默认 UTC+8，保存后重新打开设置仍保留选择", async () => {
+    const errors = vi.fn();
+    await renderAndFlush(<SettingsPage key="first" reportError={errors} />);
+    const select = host.querySelector<HTMLSelectElement>('[aria-label="软件时区"]')!;
+    expect(select.value).toBe("480");
+    expect(select.selectedOptions[0].textContent).toBe("UTC+08:00");
+    await act(async () => {
+      select.value = "345";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    await act(async () => {
+      Array.from(host.querySelectorAll<HTMLButtonElement>("button"))
+        .find((button) => button.textContent === "保存设置")!.click();
+    });
+    expect(errors).not.toHaveBeenCalled();
+    expect(host.textContent).toContain("已保存");
+    await renderAndFlush(<SettingsPage key="reopened" reportError={errors} />);
+    expect(host.querySelector<HTMLSelectElement>('[aria-label="软件时区"]')!.value).toBe("345");
+    await act(async () => { await bridge.request("settings.save", { timeZoneOffsetMinutes: 480 }); });
+  });
+
   it("总结、历史和设置页可分别独立加载", async () => {
     await renderAndFlush(
       <SummaryPage reportError={() => undefined} onOpenTask={() => undefined} />,

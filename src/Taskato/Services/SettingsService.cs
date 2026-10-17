@@ -10,6 +10,7 @@ namespace Taskato.Services
     /// </summary>
     public class SettingsConfig
     {
+        public int TimeZoneOffsetMinutes { get; set; } = AppTime.DefaultOffsetMinutes;
         public int WorkMinutes { get; set; } = 25;
         public int RestMinutes { get; set; } = 5;
 
@@ -171,6 +172,8 @@ namespace Taskato.Services
 
         private void NormalizeNotificationCounts()
         {
+            if (!AppTime.IsValidOffset(Config.TimeZoneOffsetMinutes))
+                Config.TimeZoneOffsetMinutes = AppTime.DefaultOffsetMinutes;
             Config.TimelinePauseThresholdMinutes = Math.Clamp(Config.TimelinePauseThresholdMinutes, 0, 60);
             // 配置文件可能由旧版本或手工编辑产生；持久化边界统一收敛，避免异常次数进入通知循环。
             Config.FeishuWorkNotificationCount = Math.Clamp(

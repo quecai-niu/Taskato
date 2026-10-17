@@ -143,7 +143,7 @@ namespace Taskato.ViewModels
         }
 
         /// <summary>日期标签文本，绑定到 MainWindow 的 DateLabel</summary>
-        private string _dateLabelText = $"待办与今日 · {DateTime.Today:M月d日}";
+        private string _dateLabelText = $"待办与今日 · {AppTime.Today:M月d日}";
         public string DateLabelText
         {
             get => _dateLabelText;
@@ -151,7 +151,7 @@ namespace Taskato.ViewModels
         }
 
         /// <summary>上次检测的日期，用于跨天判断</summary>
-        private DateTime _lastCheckDate = DateTime.Today;
+        private DateTime _lastCheckDate = AppTime.Today;
 
         /// <summary>跨天检测定时器（30 秒间隔）</summary>
         private readonly DispatcherTimer _dayChangeTimer = new DispatcherTimer
@@ -356,11 +356,11 @@ namespace Taskato.ViewModels
             // ---------- 跨天检测定时器 ----------
             _dayChangeTimer.Tick += async (_, _) =>
             {
-                if (DateTime.Today != _lastCheckDate)
+                if (AppTime.Today != _lastCheckDate)
                 {
                     var yesterdayDate = _lastCheckDate; // 跨天前的日期（即"昨天"）
-                    _lastCheckDate = DateTime.Today;
-                    DateLabelText = $"待办与今日 · {DateTime.Today:M月d日}";
+                    _lastCheckDate = AppTime.Today;
+                    DateLabelText = $"待办与今日 · {AppTime.Today:M月d日}";
                     await LoadTodayTasksAsync();
 
                     if (_settingsService.Config.AutoShowDailySummary)
@@ -533,7 +533,7 @@ namespace Taskato.ViewModels
 
             _visibleTaskTree.Clear();
             _visibleTaskIds.Clear();
-            _visibleTaskIds.UnionWith(CurrentTaskVisibility.GetVisibleTaskIds(tasks, DateTime.Today));
+            _visibleTaskIds.UnionWith(CurrentTaskVisibility.GetVisibleTaskIds(tasks, AppTime.Today));
             foreach (var task in tasks)
                 task.HasVisibleChildren = task.Children.Any(child => _visibleTaskIds.Contains(child.Id));
 
@@ -652,8 +652,14 @@ namespace Taskato.ViewModels
         }
 
         /// <summary>设置页保存后，把可即时生效的配置同步到正在运行的计时器和绑定属性。</summary>
-        public void ApplySettingsFromConfig()
+        public async Task ApplySettingsFromConfigAsync(bool timeZoneChanged)
         {
+            if (timeZoneChanged)
+            {
+                _lastCheckDate = AppTime.Today;
+                DateLabelText = $"待办与今日 · {AppTime.Today:M月d日}";
+                await LoadTodayTasksAsync();
+            }
             var mainTimer = AllTimers.FirstOrDefault();
             if (mainTimer is not null && mainTimer.CurrentState == PomodoroService.PomodoroState.Idle)
                 mainTimer.WorkMinutes = _settingsService.Config.WorkMinutes;

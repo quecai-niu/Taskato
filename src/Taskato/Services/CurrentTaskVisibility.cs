@@ -11,8 +11,8 @@ namespace Taskato.Services
         {
             var taskList = tasks.ToList();
             var tasksById = taskList.ToDictionary(task => task.Id);
-            var dayStart = currentDate.Date;
-            var dayEnd = dayStart.AddDays(1);
+            var dayStart = AppTime.ToStorage(currentDate.Date);
+            var dayEnd = AppTime.ToStorage(currentDate.Date.AddDays(1));
             var visibleTaskIds = new HashSet<int>();
 
             foreach (var task in taskList.Where(task => IsCurrent(task, dayStart, dayEnd)))

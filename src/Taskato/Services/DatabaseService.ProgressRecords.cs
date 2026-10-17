@@ -183,8 +183,8 @@ namespace Taskato.Services
 
         public async Task<List<TaskProgressRecord>> GetProgressRecordsForDateAsync(DateTime date)
         {
-            var start = date.Date;
-            var end = start.AddDays(1);
+            var start = AppTime.ToStorage(date.Date);
+            var end = AppTime.ToStorage(date.Date.AddDays(1));
             return await _db.Table<TaskProgressRecord>()
                 .Where(record => record.CompletedAt >= start && record.CompletedAt < end)
                 .OrderByDescending(record => record.CompletedAt)
