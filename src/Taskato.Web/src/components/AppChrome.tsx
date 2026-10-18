@@ -1,4 +1,4 @@
-import { formatAppDate } from "../time";
+import { formatAppDateTime } from "../time";
 import { taskTitle } from "../taskText";
 import { useEffect, useState, type MouseEvent } from "react";
 import {
@@ -75,6 +75,11 @@ export function TopBar({
   onToggleAppearance(): void;
 }) {
   const [isMaximized, setIsMaximized] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(new Date()), 1000);
+    return () => window.clearInterval(timer);
+  }, []);
   useEffect(() => {
     if (!bridge.isNative) return;
     const unsubscribe = bridge.subscribe("window.stateChanged", (payload) => {
@@ -94,7 +99,7 @@ export function TopBar({
     <header className="top-bar" onMouseDown={drag}>
       <div className="top-bar-copy">
         <span className="eyebrow">
-          {formatAppDate(new Date(), { dateStyle: "full" })}
+          {formatAppDateTime(now, { dateStyle: "full", timeStyle: "medium" })}
         </span>
         <h1>{title}</h1>
       </div>
