@@ -42,9 +42,20 @@ dotnet publish (Join-Path $repositoryRoot "src\Taskato\Taskato.csproj") `
     -p:PublishSingleFile=false `
     -o $publishRoot
 
+dotnet publish (Join-Path $repositoryRoot "src\Taskato.Cli\Taskato.Cli.csproj") `
+    -c Release `
+    -r win-x64 `
+    --self-contained true `
+    -p:Version=$Version `
+    -p:PublishSingleFile=false `
+    -o $publishRoot
+
 $executable = Join-Path $publishRoot "Taskato.exe"
 if (-not (Test-Path -LiteralPath $executable)) {
     throw "发布产物缺少 Taskato.exe。"
+}
+if (-not (Test-Path -LiteralPath (Join-Path $publishRoot "Taskato.Cli.exe"))) {
+    throw "发布产物缺少 Taskato.Cli.exe。"
 }
 if (-not (Test-Path -LiteralPath (Join-Path $publishRoot "Web\index.html"))) {
     throw "发布产物缺少 WebView2 前端资源。"

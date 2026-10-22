@@ -10,7 +10,8 @@ namespace Taskato.Models
         Completed = 3,
         Reopened = 4,
         Deleted = 5,
-        MigrationBoundary = 6
+        MigrationBoundary = 6,
+        Restored = 7
     }
 
     /// <summary>

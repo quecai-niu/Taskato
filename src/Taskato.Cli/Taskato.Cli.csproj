@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0-windows</TargetFramework>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <Nullable>enable</Nullable>
+    <AssemblyName>Taskato.Cli</AssemblyName>
+    <Version>2.80.0</Version>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="..\Taskato\Services\Automation\AutomationProtocol.cs" Link="AutomationProtocol.cs" />
+    <Compile Include="..\Taskato\Services\WebBridge\WebBridgeContracts.cs" Link="WebBridgeContracts.cs" />
+  </ItemGroup>
+</Project>

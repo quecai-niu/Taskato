@@ -1,10 +1,12 @@
 # Taskato 项目记忆
 
-更新时间：2026-10-12
+更新时间：2026-10-22
 
 ## 当前架构决策
 
-任务图片以二进制原图和 PNG 缩略图保存到独立的 `TaskImages` 表，自动包含在数据库备份与恢复中。`TaskImages.tsx` 负责文件选择、任务内容区域粘贴截图、缩略图和原图预览；`WebBridgeService.Images.cs` 提供 `tasks.images.list/add/get/delete` 白名单接口；`DatabaseService.Images.cs` 负责附件读写。列表只加载缩略图，原图按需读取；删除任务分支时在同一事务清理对应附件，提升子任务时保留子任务附件。原图限制为 10 MB，前端解码后限制为 4000 万像素；支持 PNG、JPEG、GIF、BMP、WebP。浏览器模拟模式的附件仅在当前预览会话保留，桌面应用使用 SQLite 持久化。
+任务图片以二进制原图和 PNG 缩略图保存到独立的 `TaskImages` 表，自动包含在数据库备份与恢复中。`TaskImages.tsx` 负责文件选择、任务内容区域粘贴截图、缩略图和原图预览；`WebBridgeService.Images.cs` 提供 `tasks.images.list/add/get/delete` 白名单接口；`DatabaseService.Images.cs` 负责附件读写。列表只加载缩略图，原图按需读取；当前源码版删除任务分支时事务归档至 `TaskRecycleEntries`，保留附件，恢复时使用原 ID 关联；提升子任务时保留子任务附件。原图限制为 10 MB，前端解码后限制为 4000 万像素；支持 PNG、JPEG、GIF、BMP、WebP。浏览器模拟模式的附件仅在当前预览会话保留，桌面应用使用 SQLite 持久化。
+
+AI 命令行沿用现有任务树：project 为顶层、group 为第二层、task 为通用节点，身份由稳定整数 ID 确定，层级角色不是新增实体类型。`Taskato.Cli` 必须显式指定正在运行程序的 Data 目录，仅通过当前用户命名管道调用 `WebBridgeService` 的自动化白名单；网页与 CLI 请求串行执行，数据变更使用原有 `tasks.changed` 通知。删除分支和恢复均使用数据库事务，恢复保留原 ID（不能使用会重分配 AutoIncrement ID 的普通 Insert）、历史和图片。第一版不开放计时器、专注记录、公网服务；不自动启动或重启桌面程序。使用与退出码见 README 的 AI 命令行章节。
 
 1. C# Service/ViewModel 是任务、计时器和设置的唯一业务事实来源；React 只能调用 `WebBridgeService` 白名单协议。
 2. 每日总结只读取仍然有效的完成记录。任务完成后取消会保留在活动日志，但不继续出现在每日总结。
@@ -31,6 +33,8 @@
 - 自动静默更新和代码签名尚未启用。正式公众分发必须在受控 CI 中使用发布者证书签名。
 
 ## 已验证基线
+
+- 2026-10-22：AI CLI 最新源码隔离 Debug 构建通过；99 项自动化断言包含真实命名管道、CLI 子进程、UTF-8 JSON、ID/并发/完成规则、分支回收与附件恢复，完整既有 C# 回归通过。测试仅使用随机临时数据。沙箱内命名管道连接及临时设置文件覆盖重命名曾被拒绝，通过审批后在沙箱外完成同范围验证；没有启动、关闭或替换用户桌面实例。构建保留 NuGet 漏洞信息离线查询警告及 SQLite 既有 RID 警告；未执行发布或安装。
 
 - Debug 隔离构建 0 错误；干净还原后保留 `SQLitePCLRaw` 的现有 `NETSDK1206` RID 警告。
 - C# 回归程序覆盖 XAML、层级任务、只追加日志、迁移、备份恢复、桥接、休眠模拟、双屏窗口归位、24 小时加速计时和通知去重/释放。

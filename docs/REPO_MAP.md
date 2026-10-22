@@ -1,10 +1,12 @@
 # Taskato 仓库地图
 
-更新时间：2026-10-12
+更新时间：2026-10-22
 
 ## 应用入口
 
 - `src/Taskato/App.xaml.cs`：进程生命周期、依赖组装、托盘、恢复前置处理与系统休眠事件。
+- `src/Taskato.Cli/Program.cs`：AI 命令行、UTF-8 JSON 标准输入、结构化输出及退出码；显式选择数据目录，不直接打开数据库。
+- `src/Taskato/Services/Automation/`：按 Windows 用户和数据目录隔离的命名管道、报文限制和桌面业务入口转发。
 - `src/Taskato/Views/WebShellWindow.xaml.cs`：WebView2 初始化、用户数据隔离、静态资源映射、原生窗口拖动、自动烟测和进程失败重试。
 - `src/Taskato.Web/src/App.tsx`：React 应用级导航、全局浮层和错误边界。
 
@@ -27,6 +29,7 @@
 
 - `src/Taskato/Services/DatabaseService.cs`：数据库初始化、兼容迁移和基础任务操作。
 - `src/Taskato/Services/DatabaseService.TaskTree.cs`：层级任务、三态状态、级联完成、移动与删除。
+- `src/Taskato/Services/DatabaseService.Recycle.cs`、`Models/TaskRecycleEntry.cs`：事务归档与整批恢复任务分支，保留 ID、附件和历史。
 - `src/Taskato/Models/TaskProgressRecord.cs`、`src/Taskato/Services/DatabaseService.ProgressRecords.cs`：推进记录模型、查询、事务写入、旧番茄钟任务迁移和任务状态联动。
 - `src/Taskato/Services/DatabaseService.Activity.cs`：只追加活动日志、旧数据幂等回填和查询。
 - `src/Taskato/Services/DatabaseService.FocusAnalytics.cs`：番茄钟会话/连续区间持久化、恢复校正，以及专注、休息和区间空档暂停的天周月聚合查询。
@@ -34,6 +37,7 @@
 - `src/Taskato/Models/PomodoroTimelineRecord.cs`、`src/Taskato/Services/DatabaseService.PomodoroTimeline.cs`、`src/Taskato/Services/WebBridge/WebBridgeService.PomodoroTimeline.cs`：只追加保存阶段、实际提醒和按钮选择，使用持久化计时器槽位隔离历史，通过 `pomodoro.timeline` 查询；不回填旧事件。
 - `src/Taskato/Models/BridgeDtos/FocusAnalyticsBridgeDto.cs`、`src/Taskato/Services/WebBridge/WebBridgeService.FocusAnalytics.cs`：专注统计 DTO 与 Bridge 查询协议。
 - `src/Taskato/Services/WebBridge/WebBridgeService.cs`：协议入口、白名单分发、任务与番茄钟命令，包括运行中剩余时间调整的状态与范围校验。
+- `src/Taskato/Services/WebBridge/WebBridgeService.Automation.cs`：项目/分组查询别名、完整路径、严格参数校验、节点增删改与回收站；与网页共用串行业务入口和刷新事件。
 - `src/Taskato/Services/WorkspaceContextService.cs`：保存 React 当前页面、任务视图模式和选中任务，为计时上下文提供经过数据库验证的具体任务；多个子任务专注目标及其所属任务通过前端本地存储保存，重启后恢复，计时归属当前详情任务。
 - `src/Taskato/Services/WebBridge/WebBridgeService.Progress.cs`：推进记录查询、新增、编辑和删除协议。
 - `WebBridgeService.Reporting.cs`：每日总结、独立专注时长、今日推进记录、历史和导出。
@@ -51,6 +55,7 @@
 ## 验证与发布
 
 - `src/TestProject/Program.cs`：任务树、日志、迁移、备份、桥接、窗口归位、通知生命周期、长期计时与专注统计回归测试。
+- `src/TestProject/AutomationTests.cs`：隔离数据库中的 CLI 业务边界、并发、回收与附件恢复；`--automation-ipc --cli-path` 额外运行真实管道及 CLI 子进程测试。
 - `scripts/build-release.ps1`：前后端验证、自包含 Windows x64 发布、真实 WebView2 烟测、便携包/安装包、校验和与清单。
 - `scripts/test-webview-smoke.ps1`：以隔离数据目录启动发布程序，验证 React 根节点与本地桥接后清理运行数据。
 - `installer/Taskato.iss`：Inno Setup 安装定义和 WebView2 Evergreen 检测。

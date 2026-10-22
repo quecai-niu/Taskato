@@ -43,6 +43,7 @@ namespace Taskato
         private WebBridgeService _webBridgeService = null!;
         private MainViewModel _mainViewModel = null!;
         private WorkspaceContextService _workspaceContextService = null!;
+        private Services.Automation.AutomationPipeServer? _automationServer;
 
         /// <summary>单例应用锁</summary>
         private static Mutex? _mutex;
@@ -196,6 +197,16 @@ namespace Taskato
 
             // ---- 6. 加载今日任务并显示窗口 ----
             await mainVM.LoadTodayTasksAsync();
+            try
+            {
+                _automationServer = new Services.Automation.AutomationPipeServer(resolvedDataDirectory,
+                    request => Dispatcher.InvokeAsync(() => _webBridgeService.ProcessRequestAsync(request)).Task.Unwrap());
+            }
+            catch (Exception exception)
+            {
+                // 通道冲突只禁用本实例 CLI，不干扰正在运行的计时器。
+                DiagnosticsService.Log("本机 CLI 通道启动失败", exception);
+            }
             var skipFirstRunGuide = Environment.GetEnvironmentVariable("TASKATO_SKIP_FIRST_RUN_GUIDE") == "1";
             if (!_settingsService.Config.HasSeenFeishuGuide && !skipFirstRunGuide)
             {
@@ -315,6 +326,7 @@ namespace Taskato
         /// </summary>
         protected override void OnExit(ExitEventArgs e)
         {
+            _automationServer?.Dispose();
             SaveWindowPlacement();
             _mainViewModel?.SavePomodoroState();
             // 阶段边界写入采用串行队列；进程退出前必须冲刷，避免最后一次暂停或停止丢失。

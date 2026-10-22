@@ -18,12 +18,25 @@ using Taskato.ViewModels;
 internal static partial class Program
 {
     [STAThread]
-    private static async Task Main()
+    private static async Task Main(string[] args)
     {
+        Console.OutputEncoding = new System.Text.UTF8Encoding(false);
         // Bridge test（桥接测试）仍会验证 WPF 原生主题资源；创建最小 Application 容器，
         // 但不启动旧版工作区窗口，保持测试与当前 WebView2 宿主边界一致。
         if (Application.Current is null)
             _ = new Application();
+
+        var diagnosticsIndex = Array.IndexOf(args, "--diagnostics");
+        if (diagnosticsIndex >= 0) DiagnosticsService.Initialize(Path.GetFullPath(args[diagnosticsIndex + 1]));
+        if (args.Contains("--time-only"))
+        {
+            await RunAppTimeTestsAsync();
+            return;
+        }
+
+        var cliIndex = Array.IndexOf(args, "--cli-path");
+        await RunAutomationTestsAsync(cliIndex >= 0 ? args[cliIndex + 1] : null, args.Contains("--automation-ipc"));
+        if (args.Contains("--automation-only")) return;
 
         await RunAppTimeTestsAsync();
         // 既有测试使用系统本地时间夹具；时区行为在独立测试中覆盖。

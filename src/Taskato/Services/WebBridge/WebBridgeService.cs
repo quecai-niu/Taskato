@@ -30,6 +30,8 @@ namespace Taskato.Services.WebBridge
         private CoreWebView2? _webView;
         private System.Windows.Media.MediaPlayer? _previewMediaPlayer;
         private bool _disposed;
+        // 网页与本机 CLI 共用此入口，避免异步读取后写回时互相覆盖。
+        private readonly System.Threading.SemaphoreSlim _requestGate = new(1, 1);
 
         public event Action<string>? WindowCommandRequested;
 
@@ -84,6 +86,7 @@ namespace Taskato.Services.WebBridge
         /// </summary>
         public async Task<WebBridgeResponse> ProcessRequestAsync(WebBridgeRequest? request)
         {
+            await _requestGate.WaitAsync();
             try
             {
                 if (request is null || string.IsNullOrWhiteSpace(request.Id) || string.IsNullOrWhiteSpace(request.Method))
@@ -101,12 +104,15 @@ namespace Taskato.Services.WebBridge
                 DiagnosticsService.Log("WebBridge 请求失败", exception, request?.Method);
                 return WebBridgeResponse.Failure(request?.Id ?? string.Empty, "internal_error", "操作失败，请稍后重试。");
             }
+            finally { _requestGate.Release(); }
         }
 
         private async Task<object?> DispatchAsync(WebBridgeRequest request)
         {
             return request.Method switch
             {
+                var method when method.StartsWith("automation.", StringComparison.Ordinal) =>
+                    await DispatchAutomationAsync(method, request.Params),
                 "app.ready" => new
                 {
                     protocolVersion = 1,
@@ -458,6 +464,7 @@ namespace Taskato.Services.WebBridge
                 TaskActivityType.Completed => ("完成任务", "success"),
                 TaskActivityType.Reopened => ("取消完成", "warning"),
                 TaskActivityType.Deleted => ("删除任务", "warning"),
+                TaskActivityType.Restored => ("恢复任务", "success"),
                 TaskActivityType.MigrationBoundary => ("日志边界", "neutral"),
                 _ => ("任务活动", "neutral")
             };

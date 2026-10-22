@@ -104,7 +104,7 @@
 <details>
 <summary><strong>展开任务、图片与番茄钟操作细节</strong></summary>
 
-任务详情支持多张图片附件：在任务内容下方点击“添加图片”可多选文件，也可在任务内容输入框或图片附件区域按 Ctrl+V 粘贴截图。支持 PNG、JPEG、GIF、BMP、WebP，每张最多 10 MB、4000 万像素。新任务和直属子任务的输入框也支持 Ctrl+V 粘贴图片，输入框下方会显示待保存缩略图，可移除；创建任务时一起保存附图。任务树和子任务列表中，有附图的任务会显示图片图标；点击图标或附件缩略图查看原图，通过“上一张 / 下一张”或键盘左右箭头切换该任务的图片，按 Esc 或点击“关闭”退出；图片可单独删除。图片保存到任务数据库，随数据备份和恢复；删除任务时同步清理附件，保留的子任务附件不受影响。
+任务详情支持多张图片附件：在任务内容下方点击“添加图片”可多选文件，也可在任务内容输入框或图片附件区域按 Ctrl+V 粘贴截图。支持 PNG、JPEG、GIF、BMP、WebP，每张最多 10 MB、4000 万像素。新任务和直属子任务的输入框也支持 Ctrl+V 粘贴图片，输入框下方会显示待保存缩略图，可移除；创建任务时一起保存附图。任务树和子任务列表中，有附图的任务会显示图片图标；点击图标或附件缩略图查看原图，通过“上一张 / 下一张”或键盘左右箭头切换该任务的图片，按 Esc 或点击“关闭”退出；图片可单独删除。图片保存到任务数据库，随数据备份和恢复；当前源码版删除任务时保留附件，随回收站任务恢复，保留的子任务附件不受影响。
 
 1. 在左栏新增任务并选择优先级；需要拆分时，在任务详情顶部继续添加直属子任务。
 2. 用任务树的一键展开/收起和筛选快速定位当前分支；通过拖拽手柄或长按任务行调整同级、同优先级任务的顺序，双击子任务进入详情编辑。“项目与任务”栏顶部支持折叠和展开：折叠后显示约 170px 宽的名称清单、并排的“新”“搜”按钮和“无／低／中／高”优先级，长名称以省略号显示，精简样式仅作用于左栏，悬停任务可查看完整名称，点击“搜”展开并定位搜索框。重启后保留折叠状态，展开时恢复原栏宽（窗口缩小时按可用空间调整）。任务页上半区左侧显示标题、说明、元信息和缩窄的新增子任务卡片，右侧沿用原番茄钟控件；下方子任务列表保持全宽。新增子任务支持多行内容：Enter 保存、Shift+Enter 换行，中文输入法选字时 Enter 不保存；输入框固定为 96px 高度，超出内容内部滚动；优先级说明在左侧，选项紧凑排列在右侧。窄正文区域改为上下排列，避免挤压控件。
@@ -120,6 +120,66 @@
 </details>
 
 ## 源码运行
+
+### AI 命令行（当前源码版）
+
+`Taskato.Cli` 通过同一 Windows 用户的本机命名管道连接已启动的新版桌面程序，复用网页的业务入口、任务规则和 `tasks.changed` 刷新通知。CLI 不会启动或停止番茄钟，也不会自行打开数据库。旧版运行进程没有此接口；请在合适的时候自行退出旧版并启动新构建，继续使用原 Data 目录。已发布的 v2.75 安装包不包含本功能。
+
+现有数据只有最多五层的任务树：命令行把顶层称为项目、第二层称为分组，`tasks` 可查询和操作任意层节点，不额外迁移或猜测项目类型。名称允许重复，所有修改必须使用正整数 ID；查询返回 `id`、`parentId`、`projectId`、`groupId`、`path`、`pathIds`、`childIds` 和完整 `content`。角色随层级移动变化，ID 保持不变。
+
+从仓库根目录构建：
+
+```powershell
+dotnet build Taskato.sln -c Debug
+$cli = '.\src\Taskato.Cli\bin\Debug\net8.0-windows\Taskato.Cli.exe'
+# 必须明确填写正在运行的桌面程序的数据目录，可在设置中“打开数据目录”确认。
+$data = 'D:\Taskato\Data'
+& $cli --data-directory $data info
+& $cli --data-directory $data projects list
+& $cli --data-directory $data groups list --project-id 10
+& $cli --data-directory $data tasks list --group-id 20 --completed false
+& $cli --data-directory $data tasks list --keyword '登录' --offset 0 --limit 100
+& $cli --data-directory $data tasks get --id 30
+```
+
+以下 ID 仅为示例，写入前应使用查询结果中的实际 ID。新增返回新节点 ID；项目和分组也使用 `tasks rename/delete` 等通用节点命令。
+
+```powershell
+& $cli --data-directory $data projects add --title '新项目'
+& $cli --data-directory $data groups add --project-id 10 --title '第一阶段'
+& $cli --data-directory $data tasks add --group-id 20 --title '完成页面' --priority 2
+& $cli --data-directory $data tasks rename --id 30 --title '完成登录页面'
+& $cli --data-directory $data tasks move --id 30 --parent-id 21
+& $cli --data-directory $data tasks complete --id 30
+& $cli --data-directory $data tasks reopen --id 30
+& $cli --data-directory $data tasks delete --id 30
+& $cli --data-directory $data trash list
+& $cli --data-directory $data trash restore --id 30
+```
+
+`rename` 仅替换第一行名称，保留其余详细说明。`complete/reopen` 显式设置状态，重复完成不增加完成历史；存在未完成叶子时父节点不能完成。移动遵循防环和五层限制，`--parent-id null` 明确移动到顶层。查询包含历史已完成任务，`--parent-id/--group-id` 只查直属子项，`--project-id` 可查询整个项目范围，默认每页 100、最多 200，使用 `total/offset/limit` 翻页。
+
+删除整个分支进入回收站（桌面端删除也采用此规则），保留 ID、图片、完成与活动历史；恢复按 `rootTaskId` 一次恢复原删除批次。原父级已删除时先恢复父级，或显式 `trash restore --id 30 --parent-id null` 恢复到顶层；深度不合法则整个恢复失败。重复恢复返回 `not_in_trash`，不会复制任务。“提升子项”模式只归档父节点，恢复不移回已提升的子项。第一版通过 CLI 查询及恢复回收站，没有新增回收站页面和永久清空命令；升级前已被旧版永久删除的任务无法凭空恢复。
+
+AI 可直接使用 UTF-8 标准输入，避免 shell 引号、换行和中文转义问题（PowerShell 7 示例）：
+
+```powershell
+$OutputEncoding = [System.Text.UTF8Encoding]::new($false)
+@{ method = 'automation.create'; params = @{ entity = 'task'; parentId = 20; title = "标题🍅`n详细说明" } } |
+    ConvertTo-Json -Compress | & $cli --data-directory $data request --json -
+```
+
+JSON 方法：`automation.info/list/get/create/rename/move/complete/delete/trash/restore`。参数使用 camelCase：`taskId`、`parentId`、`projectId`、`entity`（`project/group/task`）、`title`、`priority`、`keyword`、`completed`、`offset`、`limit`；每个方法只接受其命令所需参数，未知、重复、类型错误参数会拒绝。`complete` 必须显式提供布尔 `completed`；`move` 必须提供 `parentId`（可为 null）；`get/rename/move/complete/delete/restore` 均必须提供 `taskId`。报文最大 1 MiB，大结果请减小 `limit`。
+
+标准输出始终为一条 JSON，业务响应形如 `{"id":"…","ok":true,"result":{},"error":null}`；失败含 `error.code/message`。退出码：0 成功，2 命令或输入格式错误，3 业务校验失败，4 通信不可用或执行结果不明，5 内部错误。并发调用在桌面业务入口串行处理；连接等待 3 秒，响应等待 35 秒。`outcome_unknown` 表示发送后通信中断，操作可能已执行，必须先查询结果，不能自动重试新增、删除或恢复。CLI 不提供名称自动选择、计时器命令、专注记录修改、MCP 或公网服务。
+
+隔离验证（所有数据库均新建于临时 GUID 目录）：
+
+```powershell
+dotnet run --project src/TestProject/TestProject.csproj -- --automation-only
+# 普通 Windows 用户环境中额外验证命名管道和真实 CLI 子进程：
+dotnet run --project src/TestProject/TestProject.csproj -- --automation-only --automation-ipc --cli-path $cli
+```
 
 <details>
 <summary><strong>环境要求、构建运行与发布命令</strong></summary>
@@ -198,6 +258,7 @@ Taskato/
 │  │  ├─ ViewModels/      # 任务工作区、番茄钟和每日总结状态
 │  │  └─ Views/           # WebView2 主壳层与原生短流程窗口
 │  ├─ Taskato.Web/        # React 工作区、Bridge client、browser mock 与测试
+│  ├─ Taskato.Cli/        # 本机命令行客户端（JSON 输出，无数据库依赖）
 │  └─ TestProject/        # C# 回归与集成测试
 ├─ installer/             # Inno Setup 安装定义
 ├─ scripts/               # 发布、WebView2 与窗口烟测脚本
