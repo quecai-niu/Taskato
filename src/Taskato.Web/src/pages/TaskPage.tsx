@@ -1367,7 +1367,13 @@ export function TaskPage({
     [children, progressTargetTaskIds],
   );
   const incompleteChildren = children.filter((task) => !task.isCompleted);
-  const completedChildren = children.filter((task) => task.isCompleted);
+  const completedChildren = children
+    .filter((task) => task.isCompleted)
+    .sort(
+      (left, right) =>
+        (right.completedAt ? Date.parse(right.completedAt) : 0) -
+        (left.completedAt ? Date.parse(left.completedAt) : 0),
+    );
   const collapseCompletedChildren =
     selected?.depth === 0 && completedChildren.length > 0;
   const progressRecords = progressResult?.records ?? [];
@@ -2280,11 +2286,12 @@ export function TaskPage({
   const renderSubtaskRow = (item: TaskDto) => {
     const isProgressTarget = progressTargetTaskIds.includes(item.id);
     const details = taskDetails(item.title);
+    const sortedByCompletionTime = collapseCompletedChildren && item.isCompleted;
     const reorder = taskReorderConfig(
       children,
       item,
       "subtasks",
-      reorderSaving,
+      reorderSaving || sortedByCompletionTime,
     );
     const canReorder = !reorder.disabled && reorder.orderedTaskIds.length > 1;
     const dropIndicatorClass =
@@ -2326,9 +2333,11 @@ export function TaskPage({
           disabled={!canReorder}
           aria-label={`调整“${taskTitle(item.title)}”的顺序`}
           title={
-            canReorder
-              ? "拖动调整顺序，或使用上下方向键"
-              : "当前分组没有其他可排序任务"
+            sortedByCompletionTime
+              ? "按最后完成时间从新到旧排序"
+              : canReorder
+                ? "拖动调整顺序，或使用上下方向键"
+                : "当前分组没有其他可排序任务"
           }
           onClick={(event) => event.stopPropagation()}
           onKeyDown={(event) => reorderTaskByKeyboard(event, item, reorder)}
