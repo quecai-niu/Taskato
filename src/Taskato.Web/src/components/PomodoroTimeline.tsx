@@ -34,10 +34,10 @@ function simpleTimelineEntries(entries: PomodoroTimelineDto[], pauseThresholdMin
     const isCompletion = !entry.title.startsWith("开始");
     // 记录按时间倒序排列；只有紧邻的同阶段开始、结束才能配对。
     const matchesStart = start?.title === (entry.title.includes("专注") ? "开始专注" : "开始休息");
-    if (isCompletion && matchesStart && entry.durationSeconds != null
-      && start.durationSeconds != null && start.durationSeconds < pauseThresholdMinutes * 60) {
+    if (isCompletion && matchesStart && entry.durationSeconds != null && start.durationSeconds != null) {
       phaseEntries.push({ ...entry, startedAt: start.occurredAt });
-      index++;
+      // 长暂停只隔开之前的轮次；本轮仍可与之后短间隔的同阶段轮次合并。
+      if (start.durationSeconds < pauseThresholdMinutes * 60) index++;
     } else {
       phaseEntries.push(entry);
     }
@@ -47,34 +47,34 @@ function simpleTimelineEntries(entries: PomodoroTimelineDto[], pauseThresholdMin
   let index = 0;
   while (index < phaseEntries.length) {
     const entry = phaseEntries[index];
-    if (!entry.title.includes("专注") || entry.title === "开始专注") {
+    if (entry.startedAt == null || entry.durationSeconds == null) {
       result.push(entry);
       index++;
       continue;
     }
 
+    const phase = entry.title.includes("专注") ? "专注" : "休息";
     const completedEntries: TimelineDisplayEntry[] = [];
-    // 保留下来的开始节点代表长暂停、进行中的轮次或旧记录，不能跨越它合并。
-    while (index < phaseEntries.length && phaseEntries[index].title.includes("专注")
-      && phaseEntries[index].title !== "开始专注") {
+    // 开始节点、阶段切换和不完整旧记录都是边界，不影响边界另一侧的完整轮次。
+    while (index < phaseEntries.length && phaseEntries[index].title.includes(phase)
+      && phaseEntries[index].startedAt != null && phaseEntries[index].durationSeconds != null) {
       completedEntries.push(phaseEntries[index]);
       index++;
     }
-    // 未进入休息的多轮专注合并展示；缺少配对开始或统计时长的旧记录保留原样。
-    if (completedEntries.length < 2 || completedEntries.some((item) => item.durationSeconds == null || item.startedAt == null)) {
+    if (completedEntries.length < 2) {
       result.push(...completedEntries);
       continue;
     }
 
     const latestCompletion = completedEntries[0];
-    let focusedSeconds = 0;
+    let elapsedSeconds = 0;
     for (const completedEntry of completedEntries) {
-      focusedSeconds += completedEntry.durationSeconds!;
+      elapsedSeconds += completedEntry.durationSeconds!;
     }
     result.push({
       ...latestCompletion,
-      title: "专注时间到",
-      durationSeconds: focusedSeconds,
+      title: `${phase}时间到`,
+      durationSeconds: elapsedSeconds,
       startedAt: completedEntries[completedEntries.length - 1].startedAt,
     });
   }
