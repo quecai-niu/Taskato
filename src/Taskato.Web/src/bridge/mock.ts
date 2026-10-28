@@ -644,7 +644,7 @@ export class MockBridge implements BridgeApi {
       case "focus.analytics":
         result = buildMockFocusAnalytics(
           String(params.period ?? "day") as "day" | "week" | "month",
-          String(params.anchorDate ?? toMockDate(new Date())),
+          String(params.anchorDate ?? toMockDate(new Date(Date.now() + settings.timeZoneOffsetMinutes * 60_000))),
         );
         break;
       case "summary.candidates":
@@ -980,19 +980,20 @@ function buildMockFocusAnalytics(
   period: "day" | "week" | "month",
   anchorText: string,
 ): FocusAnalyticsResult {
-  const anchor = new Date(`${anchorText}T12:00:00`);
+  // 用 UTC 字段承载软件时区的日历时间，避免电脑夏令时增减格子或重复日期。
+  const anchor = new Date(`${anchorText}T00:00:00Z`);
   const start = new Date(anchor);
   if (period === "week") {
-    start.setDate(start.getDate() - ((start.getDay() + 6) % 7));
+    start.setUTCDate(start.getUTCDate() - ((start.getUTCDay() + 6) % 7));
   } else if (period === "month") {
-    start.setDate(1);
+    start.setUTCDate(1);
   }
-  start.setHours(0, 0, 0, 0);
   const end = new Date(start);
-  if (period === "day") end.setDate(end.getDate() + 1);
-  else if (period === "week") end.setDate(end.getDate() + 7);
-  else end.setMonth(end.getMonth() + 1);
+  if (period === "day") end.setUTCDate(end.getUTCDate() + 1);
+  else if (period === "week") end.setUTCDate(end.getUTCDate() + 7);
+  else end.setUTCMonth(end.getUTCMonth() + 1);
 
+  const offsetMilliseconds = settings.timeZoneOffsetMinutes * 60_000;
   const stepMinutes = period === "month" ? 24 * 60 : 30;
   const cells = [];
   for (let cursor = new Date(start), index = 0; cursor < end; index += 1) {
@@ -1016,10 +1017,10 @@ function buildMockFocusAnalytics(
         : `${toMockDate(cellStart)}T${toMockTime(cellStart)}`,
       date: toMockDate(cellStart),
       label: period === "month"
-        ? `${cellStart.getMonth() + 1}月${cellStart.getDate()}日`
+        ? `${cellStart.getUTCMonth() + 1}月${cellStart.getUTCDate()}日`
         : toMockTime(cellStart),
-      startsAt: cellStart.toISOString(),
-      endsAt: cursor.toISOString(),
+      startsAt: new Date(cellStart.getTime() - offsetMilliseconds).toISOString(),
+      endsAt: new Date(cursor.getTime() - offsetMilliseconds).toISOString(),
       workSeconds,
       restSeconds,
       pauseSeconds,
@@ -1045,10 +1046,10 @@ function buildMockFocusAnalytics(
     period,
     anchorDate: anchorText,
     rangeLabel: period === "month"
-      ? `${start.getFullYear()}年${start.getMonth() + 1}月`
+      ? `${start.getUTCFullYear()}年${start.getUTCMonth() + 1}月`
       : period === "week"
-        ? `${start.getMonth() + 1}月${start.getDate()}日 – ${new Date(end.getTime() - 86_400_000).getMonth() + 1}月${new Date(end.getTime() - 86_400_000).getDate()}日`
-        : `${start.getFullYear()}年${start.getMonth() + 1}月${start.getDate()}日`,
+        ? `${start.getUTCMonth() + 1}月${start.getUTCDate()}日 – ${new Date(end.getTime() - 86_400_000).getUTCMonth() + 1}月${new Date(end.getTime() - 86_400_000).getUTCDate()}日`
+        : `${start.getUTCFullYear()}年${start.getUTCMonth() + 1}月${start.getUTCDate()}日`,
     rangeStart: toMockDate(start),
     rangeEndExclusive: toMockDate(end),
     workSeconds,
@@ -1063,9 +1064,9 @@ function buildMockFocusAnalytics(
 }
 
 function toMockDate(value: Date): string {
-  return `${value.getFullYear()}-${String(value.getMonth() + 1).padStart(2, "0")}-${String(value.getDate()).padStart(2, "0")}`;
+  return value.toISOString().slice(0, 10);
 }
 
 function toMockTime(value: Date): string {
-  return `${String(value.getHours()).padStart(2, "0")}:${String(value.getMinutes()).padStart(2, "0")}`;
+  return value.toISOString().slice(11, 16);
 }
