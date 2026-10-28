@@ -1239,16 +1239,11 @@ describe("独立业务页面", () => {
     expect(host.querySelector('[aria-label="全部展开"]')).not.toBeNull();
     expect(host.querySelector(".tree-children")).toBeNull();
 
-    const childInput = host.querySelector<HTMLInputElement>(
+    const childInput = host.querySelector<HTMLTextAreaElement>(
       '[aria-label="新建子任务"]',
     )!;
     await act(async () => {
-      const valueSetter = Object.getOwnPropertyDescriptor(
-        HTMLInputElement.prototype,
-        "value",
-      )!.set!;
-      valueSetter.call(childInput, "收起时新增的子任务");
-      childInput.dispatchEvent(new Event("input", { bubbles: true }));
+      updateTextArea(childInput, "收起时新增的子任务");
     });
     await act(async () => {
       host
