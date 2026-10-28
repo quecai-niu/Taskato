@@ -198,6 +198,10 @@ function TaskImageViewer({ taskId, initialImageId, onClose }: {
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const [copying, setCopying] = useState(false);
+  const [copied, setCopied] = useState(false);
+  const [copyError, setCopyError] = useState("");
+  const copyingRef = useRef(false);
   useEffect(() => {
     dialog.current!.showModal();
     let active = true;
@@ -219,11 +223,49 @@ function TaskImageViewer({ taskId, initialImageId, onClose }: {
     let active = true;
     setUrl("");
     setError("");
+    setCopied(false);
+    setCopyError("");
     bridge.request<{ url: string }>("tasks.images.get", { taskId, imageId: images[index].id })
       .then((result) => { if (active) setUrl(result.url); })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     return () => { active = false; };
   }, [taskId, images, index]);
+
+  async function copyImage() {
+    if (!url || copyingRef.current) return;
+    copyingRef.current = true;
+    setCopying(true);
+    setCopied(false);
+    setCopyError("");
+    try {
+      if (!navigator.clipboard?.write || typeof ClipboardItem === "undefined")
+        throw new Error("当前环境不支持复制图片。");
+      // 使用原图尺寸转换为剪贴板通用的 PNG，兼容 JPEG、WebP 等附件。
+      const original = new Image();
+      original.src = url;
+      try { await original.decode(); }
+      catch { throw new Error("无法读取原图，请重新打开图片后再试。"); }
+      const canvas = document.createElement("canvas");
+      canvas.width = original.naturalWidth;
+      canvas.height = original.naturalHeight;
+      const context = canvas.getContext("2d");
+      if (!context) throw new Error("无法处理图片，请重试。");
+      context.drawImage(original, 0, 0);
+      const png = await new Promise<Blob>((resolve, reject) => {
+        canvas.toBlob((blob) => blob ? resolve(blob) : reject(new Error("无法处理图片，请重试。")), "image/png");
+      });
+      await navigator.clipboard.write([new ClipboardItem({ "image/png": png })]);
+      setCopied(true);
+    } catch (reason) {
+      setCopyError(reason instanceof DOMException
+        ? "复制图片失败，请保持窗口处于前台后重试。"
+        : (reason as Error).message);
+    } finally {
+      copyingRef.current = false;
+      setCopying(false);
+    }
+  }
+
   const image = images[index];
   return <dialog ref={dialog} className="task-image-dialog" aria-label="任务图片预览"
     onPointerDown={(event) => event.stopPropagation()}
@@ -231,19 +273,28 @@ function TaskImageViewer({ taskId, initialImageId, onClose }: {
     onClose={onClose} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
     onKeyDown={(event) => {
       event.stopPropagation();
-      if (event.key === "ArrowLeft" && index > 0) { event.preventDefault(); setIndex(index - 1); }
-      if (event.key === "ArrowRight" && index < images.length - 1) { event.preventDefault(); setIndex(index + 1); }
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "c") {
+        event.preventDefault();
+        if (!event.repeat) void copyImage();
+      }
+      if (!copying && event.key === "ArrowLeft" && index > 0) { event.preventDefault(); setIndex(index - 1); }
+      if (!copying && event.key === "ArrowRight" && index < images.length - 1) { event.preventDefault(); setIndex(index + 1); }
     }}>
     <div className="section-title-row"><span>{image?.fileName ?? "任务附图"}</span>
-      <button type="button" className="secondary-button" autoFocus onClick={onClose}>关闭</button></div>
+      <div className="task-image-actions">
+        <button type="button" className="secondary-button" disabled={!url || copying} title="复制图片 (Ctrl+C)" onClick={() => void copyImage()}>{copying ? "正在复制…" : "复制图片"}</button>
+        <button type="button" className="secondary-button" autoFocus onClick={onClose}>关闭</button>
+      </div></div>
     {error && <p role="alert" className="task-images-error">{error}</p>}
+    {copyError && <p role="alert" className="task-images-error">{copyError}</p>}
+    {copied && <p role="status">图片已复制，可在其他应用中粘贴。</p>}
     {loading && <p role="status">正在加载图片…</p>}
     {!loading && !error && images.length === 0 && <p>暂无图片附件</p>}
     {image && <>
       <div className="task-image-navigation">
-        <button type="button" className="secondary-button" disabled={index === 0} onClick={() => setIndex(index - 1)} aria-label="上一张图片">← 上一张</button>
+        <button type="button" className="secondary-button" disabled={copying || index === 0} onClick={() => setIndex(index - 1)} aria-label="上一张图片">← 上一张</button>
         <span aria-live="polite">{index + 1} / {images.length}</span>
-        <button type="button" className="secondary-button" disabled={index === images.length - 1} onClick={() => setIndex(index + 1)} aria-label="下一张图片">下一张 →</button>
+        <button type="button" className="secondary-button" disabled={copying || index === images.length - 1} onClick={() => setIndex(index + 1)} aria-label="下一张图片">下一张 →</button>
       </div>
       {!url && !error && <p role="status">正在加载原图…</p>}
       {url && <img src={url} alt={image.fileName} />}

@@ -550,7 +550,7 @@ body{font-size:var(--font-control)}
 .task-image-dialog::backdrop { background: var(--overlay); }
 .task-image-dialog .section-title-row { gap: 16px; }
 .task-image-dialog .section-title-row > span { min-width: 0; overflow-wrap: anywhere; }
-.task-image-dialog .section-title-row > button { flex-shrink: 0; }
+.task-image-actions { display: flex; flex-shrink: 0; gap: 8px; }
 .task-image-dialog > img { display: block; max-width: 100%; max-height: 76vh; margin: 16px auto 0; object-fit: contain; }
 
 /* 任务页上半区并排放置任务信息与原计时卡片，下方列表继续占满正文宽度。 */
