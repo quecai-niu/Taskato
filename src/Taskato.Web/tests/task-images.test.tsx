@@ -79,7 +79,7 @@ describe("任务图片复制", () => {
     expect(button("复制图片").disabled).toBe(false);
   });
 
-  it("翻页后 Ctrl+C 复制当前 WebP 图片，且不触发外层快捷键或重复复制", async () => {
+  it("翻至最后一张并失焦后 Ctrl+C 仍复制当前 WebP 图片，且不触发外层快捷键或重复复制", async () => {
     await openViewer();
     await act(async () => button("复制图片").click());
     await act(async () => button("下一张 →").click());
@@ -89,8 +89,8 @@ describe("任务图片复制", () => {
     document.body.addEventListener("keydown", outerKeyDown);
     const key = new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true, cancelable: true });
     await act(async () => {
-      host.querySelector("dialog")!.dispatchEvent(key);
-      host.querySelector("dialog")!.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true }));
+      document.body.dispatchEvent(key);
+      document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true }));
     });
     document.body.removeEventListener("keydown", outerKeyDown);
     expect(key.defaultPrevented).toBe(true);
@@ -102,6 +102,15 @@ describe("任务图片复制", () => {
       key: "c", ctrlKey: true, repeat: true, bubbles: true,
     })));
     expect(write).toHaveBeenCalledTimes(1);
+  });
+
+  it("关闭图片预览后不再拦截 Ctrl+C", async () => {
+    await openViewer();
+    await act(async () => button("关闭").click());
+    const key = new KeyboardEvent("keydown", { key: "c", ctrlKey: true, bubbles: true, cancelable: true });
+    await act(async () => document.body.dispatchEvent(key));
+    expect(key.defaultPrevented).toBe(false);
+    expect(write).not.toHaveBeenCalled();
   });
 
   it("原图加载中不复制上一张图片", async () => {

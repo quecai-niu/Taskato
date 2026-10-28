@@ -266,6 +266,19 @@ function TaskImageViewer({ taskId, initialImageId, onClose }: {
     }
   }
 
+  useEffect(() => {
+    // 翻页或复制按钮禁用时，WebView2 可能把焦点移回页面；预览打开期间仍需接住复制快捷键。
+    function handleCopy(event: KeyboardEvent) {
+      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "c") {
+        event.preventDefault();
+        event.stopPropagation();
+        if (!event.repeat) void copyImage();
+      }
+    }
+    document.addEventListener("keydown", handleCopy, true);
+    return () => document.removeEventListener("keydown", handleCopy, true);
+  }, [url]);
+
   const image = images[index];
   return <dialog ref={dialog} className="task-image-dialog" aria-label="任务图片预览"
     onPointerDown={(event) => event.stopPropagation()}
@@ -273,10 +286,6 @@ function TaskImageViewer({ taskId, initialImageId, onClose }: {
     onClose={onClose} onClick={(event) => { event.stopPropagation(); if (event.target === event.currentTarget) onClose(); }}
     onKeyDown={(event) => {
       event.stopPropagation();
-      if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === "c") {
-        event.preventDefault();
-        if (!event.repeat) void copyImage();
-      }
       if (!copying && event.key === "ArrowLeft" && index > 0) { event.preventDefault(); setIndex(index - 1); }
       if (!copying && event.key === "ArrowRight" && index < images.length - 1) { event.preventDefault(); setIndex(index + 1); }
     }}>
