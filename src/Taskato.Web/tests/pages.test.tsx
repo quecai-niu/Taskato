@@ -400,7 +400,7 @@ describe("独立业务页面", () => {
       <TaskPage
         reportError={() => undefined}
         requestedTaskId={1}
-        onProgressTargetTaskIdsChange={progressTargetChanged}
+        onProgressTargetsByTaskIdChange={progressTargetChanged}
       />,
     );
 
@@ -417,7 +417,7 @@ describe("独立业务页面", () => {
     expect(activeRow.classList.contains("progress-target")).toBe(true);
     expect(activeRow.getAttribute("aria-current")).toBe("true");
     expect(activeRow.textContent).toContain("专注目标");
-    expect(progressTargetChanged).toHaveBeenLastCalledWith([3]);
+    expect(progressTargetChanged).toHaveBeenLastCalledWith({ 1: [3] });
     expect(host.querySelector(".timer-display-stage p")?.textContent).toBe(
       "发布 Taskato 3.0 · 专注目标：1 项",
     );
@@ -459,7 +459,7 @@ describe("独立业务页面", () => {
     await act(async () => completedRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
     await act(async () => host.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
     expect(completedRow.classList.contains("progress-target")).toBe(true);
-    expect(progressTargetChanged).toHaveBeenLastCalledWith([3, 2]);
+    expect(progressTargetChanged).toHaveBeenLastCalledWith({ 1: [3, 2] });
 
     await act(async () => createProgress.click());
     expect(
@@ -485,11 +485,11 @@ describe("独立业务页面", () => {
         .dispatchEvent(new MouseEvent("click", { bubbles: true }))
     );
     expect(host.querySelectorAll(".subtask-row.progress-target")).toHaveLength(2);
-    expect(progressTargetChanged).toHaveBeenLastCalledWith([3, 2]);
+    expect(progressTargetChanged).toHaveBeenLastCalledWith({ 1: [3, 2] });
     await act(async () => activeRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
     expect(host.querySelector('[role="menuitemcheckbox"]')?.textContent).toContain("取消专注目标");
     await act(async () => host.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
-    expect(progressTargetChanged).toHaveBeenLastCalledWith([2]);
+    expect(progressTargetChanged).toHaveBeenLastCalledWith({ 1: [2] });
     expect(host.querySelector(".timer-display-stage p")?.textContent).toContain(
       "发布 Taskato 3.0",
     );

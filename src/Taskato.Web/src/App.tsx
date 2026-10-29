@@ -25,18 +25,31 @@ import {
 /// 只负责应用级导航和错误边界；各业务页面与桌面框架分别位于独立模块。
 export function App() {
   const [storedFocusTargets] = useState(() => {
-    const rawValue = window.localStorage.getItem("taskato.focusTargets");
-    if (rawValue === null) return null;
     try {
+      const rawValue = window.localStorage.getItem("taskato.focusTargets");
+      if (rawValue === null) return null;
       const value = JSON.parse(rawValue);
+      // 兼容旧版只保存一个任务组的格式。
+      const byTaskId = value?.byTaskId ?? { [value?.selectedTaskId]: value?.taskIds };
       if (
         !Number.isInteger(value?.selectedTaskId) || value.selectedTaskId <= 0 ||
-        !Array.isArray(value.taskIds) ||
-        !value.taskIds.every((id: unknown) => typeof id === "number" && Number.isInteger(id) && id > 0)
+        typeof byTaskId !== "object" || Array.isArray(byTaskId) ||
+        !Object.entries(byTaskId).every(([ownerId, ids]) =>
+          Number.isInteger(Number(ownerId)) && Number(ownerId) > 0 &&
+          Array.isArray(ids) && ids.every((id: unknown) =>
+            typeof id === "number" && Number.isInteger(id) && id > 0),
+        )
       ) {
         throw new Error("专注目标存储格式无效");
       }
-      return value as { selectedTaskId: number; taskIds: number[] };
+      return {
+        selectedTaskId: value.selectedTaskId as number,
+        byTaskId: Object.fromEntries(
+          Object.entries(byTaskId as Record<number, number[]>)
+            .filter(([, ids]) => ids.length > 0)
+            .map(([ownerId, ids]) => [Number(ownerId), [...new Set(ids)]]),
+        ),
+      };
     } catch (error) {
       console.error("无法恢复专注目标", error);
       return null;
@@ -53,7 +66,7 @@ export function App() {
   const [sessionSelectedTaskId, setSessionSelectedTaskId] = useState<
     number | null
   >(storedFocusTargets?.selectedTaskId ?? null);
-  const [sessionProgressTargetTaskIds, setSessionProgressTargetTaskIds] = useState<number[]>(storedFocusTargets?.taskIds ?? []);
+  const [sessionProgressTargetsByTaskId, setSessionProgressTargetsByTaskId] = useState<Record<number, number[]>>(storedFocusTargets?.byTaskId ?? {});
   const [sessionTaskViewMode, setSessionTaskViewMode] = useState<
     "detail" | "create"
   >("detail");
@@ -65,25 +78,24 @@ export function App() {
   }, []);
   useEffect(() => {
     try {
-      // 所属任务必须随标记一起恢复，否则默认选中其他任务会清空标记。
-      if (sessionSelectedTaskId === null || sessionProgressTargetTaskIds.length === 0) {
+      // 按所属任务保存全部标记，当前浏览其他任务时也不能删除这些记录。
+      if (Object.keys(sessionProgressTargetsByTaskId).length === 0) {
         window.localStorage.removeItem("taskato.focusTargets");
       } else {
         window.localStorage.setItem("taskato.focusTargets", JSON.stringify({
           selectedTaskId: sessionSelectedTaskId,
-          taskIds: sessionProgressTargetTaskIds,
+          byTaskId: sessionProgressTargetsByTaskId,
         }));
       }
     } catch (error) {
       reportError(error);
     }
-  }, [reportError, sessionSelectedTaskId, sessionProgressTargetTaskIds]);
+  }, [reportError, sessionSelectedTaskId, sessionProgressTargetsByTaskId]);
   const openTask = useCallback((taskId: number) => {
     setActivePage("tasks");
     setSessionTaskViewMode("detail");
     setSearchOpen(false);
     setNotificationsOpen(false);
-    setSessionProgressTargetTaskIds([]);
     setSessionSelectedTaskId(taskId);
     setRequestedTaskId(null);
     requestAnimationFrame(() => setRequestedTaskId(taskId));
@@ -197,10 +209,10 @@ export function App() {
             reportError={reportError}
             requestedTaskId={requestedTaskId}
             sessionSelectedTaskId={sessionSelectedTaskId}
-            sessionProgressTargetTaskIds={sessionProgressTargetTaskIds}
+            sessionProgressTargetsByTaskId={sessionProgressTargetsByTaskId}
             sessionTaskViewMode={sessionTaskViewMode}
             onSelectedTaskIdChange={setSessionSelectedTaskId}
-            onProgressTargetTaskIdsChange={setSessionProgressTargetTaskIds}
+            onProgressTargetsByTaskIdChange={setSessionProgressTargetsByTaskId}
             onTaskViewModeChange={setSessionTaskViewMode}
             onRequestedTaskHandled={handleRequestedTaskHandled}
           />

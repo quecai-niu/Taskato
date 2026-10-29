@@ -1,6 +1,6 @@
 # Taskato 仓库地图
 
-更新时间：2026-10-22
+更新时间：2026-10-28
 
 ## 应用入口
 
@@ -38,7 +38,7 @@
 - `src/Taskato/Models/BridgeDtos/FocusAnalyticsBridgeDto.cs`、`src/Taskato/Services/WebBridge/WebBridgeService.FocusAnalytics.cs`：专注统计 DTO 与 Bridge 查询协议。
 - `src/Taskato/Services/WebBridge/WebBridgeService.cs`：协议入口、白名单分发、任务与番茄钟命令，包括运行中剩余时间调整的状态与范围校验。
 - `src/Taskato/Services/WebBridge/WebBridgeService.Automation.cs`：项目/分组查询别名、完整路径、严格参数校验、节点增删改与回收站；与网页共用串行业务入口和刷新事件。
-- `src/Taskato/Services/WorkspaceContextService.cs`：保存 React 当前页面、任务视图模式和选中任务，为计时上下文提供经过数据库验证的具体任务；多个子任务专注目标及其所属任务通过前端本地存储保存，重启后恢复，计时归属当前详情任务。
+- `src/Taskato/Services/WorkspaceContextService.cs`：保存 React 当前页面、任务视图模式和选中任务，为计时上下文提供经过数据库验证的具体任务；前端按所属任务分别保存多个子任务专注目标，切换任务及重启后恢复，兼容旧版单组存储并在完整任务列表加载后清理失效目标，计时归属当前详情任务。
 - `src/Taskato/Services/WebBridge/WebBridgeService.Progress.cs`：推进记录查询、新增、编辑和删除协议。
 - `WebBridgeService.Reporting.cs`：每日总结、独立专注时长、今日推进记录、历史和导出。
 - `WebBridgeService.Settings.cs`：完整设置、提示音/飞书测试、原生文件对话框、备份恢复和本地目录能力。

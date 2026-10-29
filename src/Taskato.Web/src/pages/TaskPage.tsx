@@ -1026,20 +1026,20 @@ export function TaskPage({
   reportError,
   requestedTaskId,
   sessionSelectedTaskId = null,
-  sessionProgressTargetTaskIds = [],
+  sessionProgressTargetsByTaskId = {},
   sessionTaskViewMode = "detail",
   onSelectedTaskIdChange,
-  onProgressTargetTaskIdsChange,
+  onProgressTargetsByTaskIdChange,
   onTaskViewModeChange,
   onRequestedTaskHandled,
 }: {
   reportError(error: unknown): void;
   requestedTaskId: number | null;
   sessionSelectedTaskId?: number | null;
-  sessionProgressTargetTaskIds?: number[];
+  sessionProgressTargetsByTaskId?: Record<number, number[]>;
   sessionTaskViewMode?: "detail" | "create";
   onSelectedTaskIdChange?(taskId: number | null): void;
-  onProgressTargetTaskIdsChange?(taskIds: number[]): void;
+  onProgressTargetsByTaskIdChange?(targets: Record<number, number[]>): void;
   onTaskViewModeChange?(mode: "detail" | "create"): void;
   onRequestedTaskHandled?(): void;
 }) {
@@ -1048,8 +1048,11 @@ export function TaskPage({
   const [selectedId, setSelectedId] = useState<number | null>(
     sessionSelectedTaskId,
   );
-  const [progressTargetTaskIds, setProgressTargetTaskIds] = useState<number[]>(sessionProgressTargetTaskIds);
-  const progressTargetOwnerId = useRef<number | null>(sessionSelectedTaskId);
+  const [progressTargetsByTaskId, setProgressTargetsByTaskId] = useState(sessionProgressTargetsByTaskId);
+  const progressTargetTaskIds = useMemo(
+    () => selectedId === null ? [] : progressTargetsByTaskId[selectedId] ?? [],
+    [progressTargetsByTaskId, selectedId],
+  );
   const [taskViewMode, setTaskViewMode] = useState<"detail" | "create">(
     sessionTaskViewMode,
   );
@@ -1206,6 +1209,21 @@ export function TaskPage({
       if (taskLoadVersion.current !== version) return;
       setTasks(result.tasks);
       setDetailTasks(result.detailTasks);
+      // 只在完整任务列表成功加载后清理失效标记；加载中或加载失败不能覆盖已保存目标。
+      const tasksById = new Map(result.detailTasks.map((task) => [task.id, task]));
+      setProgressTargetsByTaskId((current) => {
+        let changed = false;
+        const next: Record<number, number[]> = {};
+        for (const [ownerId, ids] of Object.entries(current)) {
+          const owner = Number(ownerId);
+          const validIds = tasksById.has(owner)
+            ? ids.filter((id) => tasksById.get(id)?.parentId === owner)
+            : [];
+          if (validIds.length !== ids.length || validIds.length === 0) changed = true;
+          if (validIds.length > 0) next[owner] = validIds;
+        }
+        return changed ? next : current;
+      });
       setSelectedId((current) => {
         if (result.detailTasks.some((task) => task.id === current)) return current;
         return result.detailTasks.some((task) => task.id === result.selectedTaskId)
@@ -1291,17 +1309,12 @@ export function TaskPage({
   useBridgeRefresh("tasks.images.changed", () => void load());
   useBridgeRefresh("pomodoro.changed", () => void loadTimers());
   useEffect(() => {
-    // 选中项交由应用保存；存在专注目标时，重启会恢复其所属任务。
+    // 选中项交由应用保存；各任务组的专注目标独立保存。
     onSelectedTaskIdChange?.(selectedId);
   }, [onSelectedTaskIdChange, selectedId]);
   useEffect(() => {
-    onProgressTargetTaskIdsChange?.(progressTargetTaskIds);
-  }, [onProgressTargetTaskIdsChange, progressTargetTaskIds]);
-  useEffect(() => {
-    if (progressTargetOwnerId.current === selectedId) return;
-    progressTargetOwnerId.current = selectedId;
-    setProgressTargetTaskIds([]);
-  }, [selectedId]);
+    onProgressTargetsByTaskIdChange?.(progressTargetsByTaskId);
+  }, [onProgressTargetsByTaskIdChange, progressTargetsByTaskId]);
   useEffect(() => {
     onTaskViewModeChange?.(taskViewMode);
   }, [onTaskViewModeChange, taskViewMode]);
@@ -1448,11 +1461,6 @@ export function TaskPage({
     () => setProgressRecordsExpanded(false),
     [progressScope, selected?.id],
   );
-  useEffect(() => {
-    if (!selected || progressTargets.length === progressTargetTaskIds.length) return;
-    setProgressTargetTaskIds(progressTargets.map((task) => task.id));
-  }, [progressTargets, progressTargetTaskIds, selected]);
-
   const focusTaskContentEditor = useCallback(() => {
     const editor = document.querySelector<HTMLTextAreaElement>(
       ".task-content-input",
@@ -3319,9 +3327,17 @@ export function TaskPage({
             priorityContextMenu.task.parentId === selectedId
               ? () => {
                   const taskId = priorityContextMenu.task.id;
-                  setProgressTargetTaskIds((ids) =>
-                    ids.includes(taskId) ? ids.filter((id) => id !== taskId) : [...ids, taskId],
-                  );
+                  if (selectedId === null) return;
+                  setProgressTargetsByTaskId((current) => {
+                    const ids = current[selectedId] ?? [];
+                    const nextIds = ids.includes(taskId)
+                      ? ids.filter((id) => id !== taskId)
+                      : [...ids, taskId];
+                    const next = { ...current };
+                    if (nextIds.length > 0) next[selectedId] = nextIds;
+                    else delete next[selectedId];
+                    return next;
+                  });
                   closePriorityContextMenu();
                 }
               : undefined
