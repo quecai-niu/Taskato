@@ -396,6 +396,15 @@ describe("独立业务页面", () => {
 
   it("右键可标记多个专注目标，手动推进仍默认归属详情任务", async () => {
     const progressTargetChanged = vi.fn();
+    const originalRequest = bridge.request.bind(bridge);
+    const snapshot = await originalRequest<TaskListResult>("tasks.list");
+    const detailTasks = snapshot.detailTasks.map((task) => task.id === 2
+      ? { ...task, isCompleted: false, status: "notStarted", completedAt: null }
+      : task);
+    vi.spyOn(bridge, "request").mockImplementation(<T,>(method: string, params?: Record<string, unknown>) =>
+      method === "tasks.list"
+        ? Promise.resolve({ ...snapshot, tasks: detailTasks, detailTasks }) as Promise<T>
+        : originalRequest<T>(method, params));
     await renderAndFlush(
       <TaskPage
         reportError={() => undefined}
@@ -448,17 +457,12 @@ describe("独立业务页面", () => {
         .click()
     );
 
-    await act(async () =>
-      subtaskList
-        .querySelector<HTMLButtonElement>(".completed-subtasks-toggle")!
-        .click()
-    );
-    const completedRow = [...subtaskList.querySelectorAll<HTMLElement>(
+    const secondRow = [...subtaskList.querySelectorAll<HTMLElement>(
       ".subtask-row",
     )].find((row) => row.textContent?.includes("确定新版信息架构"))!;
-    await act(async () => completedRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+    await act(async () => secondRow.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
     await act(async () => host.querySelector<HTMLButtonElement>('[role="menuitemcheckbox"]')!.click());
-    expect(completedRow.classList.contains("progress-target")).toBe(true);
+    expect(secondRow.classList.contains("progress-target")).toBe(true);
     expect(progressTargetChanged).toHaveBeenLastCalledWith({ 1: [3, 2] });
 
     await act(async () => createProgress.click());

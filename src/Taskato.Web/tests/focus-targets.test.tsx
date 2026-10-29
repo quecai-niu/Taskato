@@ -57,6 +57,106 @@ describe("专注目标持久化", () => {
     for (const title of titles) expect(rows.some((row) => row.textContent?.includes(title))).toBe(true);
   }
 
+  async function mockTaskUpdates() {
+    const originalRequest = bridge.request.bind(bridge);
+    const originalSubscribe = bridge.subscribe.bind(bridge);
+    let snapshot = await originalRequest<TaskListResult>("tasks.list");
+    const listeners = new Set<(payload: unknown) => void>();
+    vi.spyOn(bridge, "subscribe").mockImplementation((event, handler) => {
+      if (event !== "tasks.changed") return originalSubscribe(event, handler);
+      listeners.add(handler);
+      return () => { listeners.delete(handler); };
+    });
+    const setCompleted = (id: number, completed: boolean) => {
+      const detailTasks = snapshot.detailTasks.map((task) => task.id === id
+        ? { ...task, isCompleted: completed, completedAt: completed ? new Date().toISOString() : null }
+        : task);
+      snapshot = { ...snapshot, tasks: detailTasks, detailTasks };
+    };
+    vi.spyOn(bridge, "request").mockImplementation(<T,>(method: string, params?: Record<string, unknown>) => {
+      if (method === "tasks.list") return Promise.resolve(snapshot) as Promise<T>;
+      if (method === "tasks.toggle") {
+        const completed = params?.completed === true;
+        setCompleted(Number(params?.taskId), completed);
+        return Promise.resolve({ completed }) as Promise<T>;
+      }
+      return originalRequest<T>(method, params);
+    });
+    return { setCompleted, refresh: () => listeners.forEach((handler) => handler({})) };
+  }
+
+  function taskRow(title: string) {
+    const row = [...host.querySelectorAll<HTMLElement>(".subtask-row")]
+      .find((item) => item.textContent?.includes(title));
+    expect(row).toBeDefined();
+    return row!;
+  }
+
+  it("任务完成后清除目标和计数，取消完成及重启都不恢复旧标记", async () => {
+    await mockTaskUpdates();
+    window.localStorage.setItem("taskato.focusTargets", JSON.stringify({
+      selectedTaskId: 3, byTaskId: { 1: [3], 3: [4, 5] },
+    }));
+    await renderApp();
+    const title = "实现详情编辑面板";
+    await act(async () => taskRow(title).querySelector<HTMLButtonElement>(".task-check")!.click());
+    expectTargets(title, "补充键盘快捷键");
+    await act(async () => host.querySelector<HTMLButtonElement>('.modal [aria-label="关闭"]')!.click());
+    expectTargets(title, "补充键盘快捷键");
+    await act(async () => taskRow(title).querySelector<HTMLButtonElement>(".task-check")!.click());
+    await act(async () => host.querySelector<HTMLButtonElement>(".modal .primary-button")!.click());
+    expect(taskRow(title).classList.contains("completed")).toBe(true);
+    expectTargets("补充键盘快捷键");
+    expect(host.querySelector(".timer-display-stage p")?.textContent).toContain("专注目标：1 项");
+    expect(JSON.parse(window.localStorage.getItem("taskato.focusTargets")!).byTaskId)
+      .toEqual({ 1: [3], 3: [5] });
+    expect(taskRow(title).getAttribute("aria-label")).not.toContain("专注目标");
+    expect(taskRow(title).querySelector(".progress-target-badge")).toBeNull();
+    await act(async () => taskRow(title).dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+    expect(host.querySelector('[role="menuitemcheckbox"]')).toBeNull();
+    await restartApp();
+    expectTargets("补充键盘快捷键");
+    await act(async () => taskRow(title).querySelector<HTMLButtonElement>(".task-check")!.click());
+    expect(taskRow(title).classList.contains("completed")).toBe(false);
+    expectTargets("补充键盘快捷键");
+    await restartApp();
+    expectTargets("补充键盘快捷键");
+  });
+
+  it("外部完成通知清理所有任务组的目标，并移除已打开菜单的专注入口", async () => {
+    const updates = await mockTaskUpdates();
+    window.localStorage.setItem("taskato.focusTargets", JSON.stringify({
+      selectedTaskId: 1, byTaskId: { 1: [3], 3: [4, 5] },
+    }));
+    await renderApp();
+    await act(async () => taskRow("重构任务工作区").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+    expect(host.querySelector('[role="menuitemcheckbox"]')).not.toBeNull();
+    await act(async () => {
+      updates.setCompleted(3, true);
+      updates.setCompleted(4, true);
+      updates.refresh();
+    });
+    expectTargets();
+    expect(host.querySelector(".timer-display-stage p")?.textContent).not.toContain("专注目标");
+    expect(host.querySelector('[role="menuitemcheckbox"]')).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem("taskato.focusTargets")!).byTaskId)
+      .toEqual({ 3: [5] });
+    await selectTask("重构任务工作区");
+    expectTargets("补充键盘快捷键");
+  });
+
+  it("启动时清除仅包含已完成任务的目标存储", async () => {
+    window.localStorage.setItem("taskato.focusTargets", JSON.stringify({
+      selectedTaskId: 1, byTaskId: { 1: [2] },
+    }));
+    await renderApp();
+    expectTargets();
+    expect(window.localStorage.getItem("taskato.focusTargets")).toBeNull();
+    await act(async () => host.querySelector<HTMLButtonElement>(".completed-subtasks-toggle")!.click());
+    await act(async () => taskRow("确定新版信息架构").dispatchEvent(new MouseEvent("contextmenu", { bubbles: true })));
+    expect(host.querySelector('[role="menuitemcheckbox"]')).toBeNull();
+  });
+
   it("切换任务后分别恢复各任务组的目标，进入无目标任务不会清除其他组", async () => {
     await renderApp();
     await toggleTarget("重构任务工作区");
@@ -87,16 +187,16 @@ describe("专注目标持久化", () => {
     expectTargets("实现详情编辑面板");
   });
 
-  it("旧版多个目标迁移后，页面切换和再次重启均保留", async () => {
+  it("旧版目标迁移时清除已完成任务，页面切换和重启保留未完成目标", async () => {
     window.localStorage.setItem("taskato.focusTargets", JSON.stringify({ selectedTaskId: 1, taskIds: [3, 2] }));
     await renderApp();
-    expectTargets("重构任务工作区", "确定新版信息架构");
+    expectTargets("重构任务工作区");
     for (const label of ["历史记录", "任务"]) {
       await act(async () => host.querySelector<HTMLButtonElement>(`.nav-item[aria-label="${label}"]`)!.click());
     }
-    expectTargets("重构任务工作区", "确定新版信息架构");
+    expectTargets("重构任务工作区");
     await restartApp();
-    expectTargets("重构任务工作区", "确定新版信息架构");
+    expectTargets("重构任务工作区");
   });
 
   it.each(["任务", "历史记录"])("从%s全局搜索打开任务时保留各组目标", async (page) => {

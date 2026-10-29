@@ -1217,7 +1217,10 @@ export function TaskPage({
         for (const [ownerId, ids] of Object.entries(current)) {
           const owner = Number(ownerId);
           const validIds = tasksById.has(owner)
-            ? ids.filter((id) => tasksById.get(id)?.parentId === owner)
+            ? ids.filter((id) => {
+                const task = tasksById.get(id);
+                return task?.parentId === owner && !task.isCompleted;
+              })
             : [];
           if (validIds.length !== ids.length || validIds.length === 0) changed = true;
           if (validIds.length > 0) next[owner] = validIds;
@@ -1376,7 +1379,7 @@ export function TaskPage({
     [detailTasks, selectedId],
   );
   const progressTargets = useMemo(
-    () => children.filter((task) => progressTargetTaskIds.includes(task.id)),
+    () => children.filter((task) => !task.isCompleted && progressTargetTaskIds.includes(task.id)),
     [children, progressTargetTaskIds],
   );
   const incompleteChildren = children.filter((task) => !task.isCompleted);
@@ -1453,10 +1456,6 @@ export function TaskPage({
     setContentStatus("saved");
   }, [selected?.id, selected?.title]);
   useEffect(() => setCompletedChildrenExpanded(false), [selected?.id]);
-  useEffect(() => {
-    if (collapseCompletedChildren && progressTargets.some((task) => task.isCompleted))
-      setCompletedChildrenExpanded(true);
-  }, [collapseCompletedChildren, progressTargets]);
   useEffect(
     () => setProgressRecordsExpanded(false),
     [progressScope, selected?.id],
@@ -2292,7 +2291,7 @@ export function TaskPage({
   }, [contentDraft, saveTaskContent, selectedId]);
 
   const renderSubtaskRow = (item: TaskDto) => {
-    const isProgressTarget = progressTargetTaskIds.includes(item.id);
+    const isProgressTarget = !item.isCompleted && progressTargetTaskIds.includes(item.id);
     const details = taskDetails(item.title);
     const sortedByCompletionTime = collapseCompletedChildren && item.isCompleted;
     const reorder = taskReorderConfig(
@@ -2315,7 +2314,7 @@ export function TaskPage({
         data-reorder-task-id={item.id}
         data-reorder-section="subtasks"
         aria-current={isProgressTarget ? "true" : undefined}
-        aria-label={`${taskTitle(item.title)}${details ? `，${details}` : ""}${isProgressTarget ? "，当前专注目标" : "，右键可设为专注目标"}`}
+        aria-label={`${taskTitle(item.title)}${details ? `，${details}` : ""}${item.isCompleted ? "" : isProgressTarget ? "，当前专注目标" : "，右键可设为专注目标"}`}
         onPointerDown={(event) => beginTaskReorder(event, item, reorder)}
         onPointerMove={moveTaskReorder}
         onPointerUp={finishTaskReorderWithDrop}
@@ -3322,9 +3321,9 @@ export function TaskPage({
           left={priorityContextMenu.left}
           top={priorityContextMenu.top}
           disabled={prioritySaving}
-          isFocusTarget={progressTargetTaskIds.includes(priorityContextMenu.task.id)}
+          isFocusTarget={progressTargets.some((task) => task.id === priorityContextMenu.task.id)}
           onToggleFocusTarget={
-            priorityContextMenu.task.parentId === selectedId
+            children.some((task) => task.id === priorityContextMenu.task.id && !task.isCompleted)
               ? () => {
                   const taskId = priorityContextMenu.task.id;
                   if (selectedId === null) return;
