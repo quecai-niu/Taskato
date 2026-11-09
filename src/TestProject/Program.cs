@@ -587,6 +587,24 @@ internal static partial class Program
                        summaryJson.GetProperty("focusDurationMinutes").GetInt32() == expectedFocusDurationMinutes,
                     "每日总结专注时长必须与专注统计有效总时长一致，并包含休息与暂停时长。");
 
+                var focusAnalytics = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "focus-analytics-day",
+                    Method = "focus.analytics",
+                    Params = JsonSerializer.SerializeToElement(new
+                    {
+                        period = "day",
+                        anchorDate = DateTime.Today.ToString("yyyy-MM-dd")
+                    })
+                });
+                Assert(focusAnalytics.Ok &&
+                       focusAnalytics.Result is FocusAnalyticsBridgeDto focusResult &&
+                       focusResult.Cells.Count == 48 &&
+                       focusResult.TotalSeconds == summaryFocus.TotalSeconds &&
+                       focusResult.TaskDurationMinutes == taskDuration &&
+                       focusResult.ProgressDurationMinutes == progressDuration,
+                    "日视图应保留番茄钟统计，并分别返回与每日总结一致的任务、推进耗时。");
+
                 var firstBatchRecord = await database.AddProgressRecordAsync(
                     root.Id,
                     "批量删除记录一",
@@ -759,21 +777,6 @@ internal static partial class Program
                        timeline.Result is IEnumerable<TaskActivityBridgeDto> timelineRows &&
                        timelineRows.Any(item => item.EventType == "reopened"),
                     "取消完成必须能在历史时间线中查询到。");
-
-                var focusAnalytics = await bridge.ProcessRequestAsync(new WebBridgeRequest
-                {
-                    Id = "focus-analytics-day",
-                    Method = "focus.analytics",
-                    Params = JsonSerializer.SerializeToElement(new
-                    {
-                        period = "day",
-                        anchorDate = DateTime.Today.ToString("yyyy-MM-dd")
-                    })
-                });
-                Assert(focusAnalytics.Ok &&
-                       focusAnalytics.Result is FocusAnalyticsBridgeDto focusResult &&
-                       focusResult.Cells.Count == 48,
-                    "专注统计 Bridge 必须返回 48 个日半小时格子。");
 
                 var appearance = await bridge.ProcessRequestAsync(new WebBridgeRequest
                 {

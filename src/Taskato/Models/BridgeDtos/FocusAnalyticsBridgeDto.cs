@@ -30,5 +30,9 @@ namespace Taskato.Models.BridgeDtos
         int WorkStartCount,
         int LongestSessionSeconds,
         int ActiveDays,
-        IReadOnlyList<FocusAnalyticsCellBridgeDto> Cells);
+        IReadOnlyList<FocusAnalyticsCellBridgeDto> Cells)
+    {
+        public int TaskDurationMinutes { get; init; }
+        public int ProgressDurationMinutes { get; init; }
+    }
 }

@@ -1,10 +1,12 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import {
   CalendarDots,
   CaretLeft,
   CaretRight,
   Clock,
   Coffee,
+  ListChecks,
+  NotePencil,
   Pause,
   Play,
   Timer,
@@ -15,7 +17,7 @@ import {
   type FocusAnalyticsResult,
 } from "../bridge";
 import { shiftCalendarDate } from "../time";
-import { IconButton, toLocalDateInput, useBridgeRefresh } from "../ui";
+import { IconButton, toLocalDateInput } from "../ui";
 
 type FocusPeriod = "day" | "week" | "month";
 
@@ -32,28 +34,36 @@ export function FocusAnalyticsPage({
 }) {
   const [period, setPeriod] = useState<FocusPeriod>("day");
   const [anchorDate, setAnchorDate] = useState(toLocalDateInput());
-  const [analytics, setAnalytics] = useState<FocusAnalyticsResult | null>(null);
+  const [result, setResult] = useState<FocusAnalyticsResult | null>(null);
   const [loading, setLoading] = useState(true);
-  const load = useCallback(async () => {
-    try {
-      setLoading(true);
-      setAnalytics(
-        await bridge.request<FocusAnalyticsResult>("focus.analytics", {
-          period,
-          anchorDate,
-        }),
-      );
-    } catch (error) {
-      reportError(error);
-    } finally {
-      setLoading(false);
-    }
-  }, [anchorDate, period, reportError]);
+  const analytics = result?.period === period && result.anchorDate === anchorDate ? result : null;
 
   useEffect(() => {
+    let latestRequest = 0;
+    const load = async () => {
+      const request = ++latestRequest;
+      setLoading(true);
+      try {
+        const nextResult = await bridge.request<FocusAnalyticsResult>("focus.analytics", {
+          period,
+          anchorDate,
+        });
+        if (request === latestRequest) setResult(nextResult);
+      } catch (error) {
+        if (request === latestRequest) reportError(error);
+      } finally {
+        if (request === latestRequest) setLoading(false);
+      }
+    };
     void load();
-  }, [load]);
-  useBridgeRefresh("focus.changed", () => void load());
+    const unsubscribeFocus = bridge.subscribe("focus.changed", load);
+    const unsubscribeTasks = bridge.subscribe("tasks.changed", load);
+    return () => {
+      latestRequest += 1;
+      unsubscribeFocus();
+      unsubscribeTasks();
+    };
+  }, [anchorDate, period, reportError]);
 
   const shiftPeriod = (direction: -1 | 1) => {
     setAnchorDate(shiftCalendarDate(anchorDate, period === "month" ? 0 : direction * (period === "week" ? 7 : 1), period === "month" ? direction : 0));
@@ -98,7 +108,7 @@ export function FocusAnalyticsPage({
         </IconButton>
       </div>
 
-      <section className="focus-stat-strip" aria-label="当前周期统计摘要">
+      <section className="focus-stat-strip focus-timer-stats" aria-label="当前周期统计摘要">
         <Stat icon={<Timer size={18} />} label="有效总时长" value={formatDuration(analytics?.totalSeconds ?? 0)} />
         <Stat icon={<Play size={18} />} label="专注时长" value={formatDuration(analytics?.workSeconds ?? 0)} />
         <Stat icon={<Coffee size={18} />} label="休息时长" value={formatDuration(analytics?.restSeconds ?? 0)} />
@@ -106,6 +116,11 @@ export function FocusAnalyticsPage({
         <Stat icon={<Clock size={18} />} label="启动次数" value={`${analytics?.workStartCount ?? 0} 次`} />
         <Stat label="最长单次" value={formatDuration(analytics?.longestSessionSeconds ?? 0)} />
         <Stat label="活跃天数" value={`${analytics?.activeDays ?? 0} 天`} />
+      </section>
+
+      <section className="focus-stat-strip focus-record-stats" aria-label="当前周期任务与推进耗时">
+        <Stat icon={<ListChecks size={18} />} label="任务完成耗时" value={analytics ? formatDuration(analytics.taskDurationMinutes * 60) : "—"} />
+        <Stat icon={<NotePencil size={18} />} label="推进耗时" value={analytics ? formatDuration(analytics.progressDurationMinutes * 60) : "—"} />
       </section>
 
       <section className={`focus-heatmap-card ${loading ? "loading" : ""}`}>

@@ -24,6 +24,7 @@ import {
 } from "../src/components/TaskPicker";
 import {
   bridge,
+  type FocusAnalyticsResult,
   type ProgressRecordDto,
   type SummaryResult,
   type TaskDto,
@@ -668,10 +669,21 @@ describe("独立业务页面", () => {
     expect(updatedSubtaskRow.querySelector(".subtask-priority-badge")).toBeNull();
   });
 
-  it("专注统计页支持天、周、月热力图切换", async () => {
+  it("专注统计页切换天、周、月时更新热力图和记录耗时", async () => {
+    const originalRequest = bridge.request.bind(bridge);
+    vi.spyOn(bridge, "request").mockImplementation(
+      async <T,>(method: string, params?: Record<string, unknown>) => {
+        if (method !== "focus.analytics") return originalRequest<T>(method, params);
+        const result = await originalRequest<FocusAnalyticsResult>(method, params);
+        const minutes = { day: 10, week: 20, month: 30 }[result.period];
+        return { ...result, taskDurationMinutes: minutes, progressDurationMinutes: minutes + 5 } as T;
+      },
+    );
+    const recordedStats = () => host.querySelector('[aria-label="当前周期任务与推进耗时"]')?.textContent;
     await renderAndFlush(<FocusAnalyticsPage reportError={() => undefined} />);
     expect(host.textContent).toContain("专注统计");
     expect(host.textContent).toContain("暂停时长");
+    expect(recordedStats()).toBe("任务完成耗时10 分钟推进耗时15 分钟");
     expect(host.querySelectorAll(".focus-day-chart .focus-heat-cell")).toHaveLength(48);
     expect(
       host.querySelector<HTMLButtonElement>(".focus-day-chart .focus-heat-cell")
@@ -687,6 +699,7 @@ describe("独立业务页面", () => {
     });
     expect(host.querySelectorAll(".focus-week-row")).toHaveLength(7);
     expect(host.querySelectorAll(".focus-week-chart .focus-heat-cell")).toHaveLength(7 * 48);
+    expect(recordedStats()).toBe("任务完成耗时20 分钟推进耗时25 分钟");
 
     const monthTab = [...host.querySelectorAll<HTMLButtonElement>('[role="tab"]')]
       .find((button) => button.textContent === "月");
@@ -696,6 +709,7 @@ describe("独立业务页面", () => {
       await new Promise((resolve) => window.setTimeout(resolve, 0));
     });
     expect(host.querySelectorAll(".focus-month-chart .month-cell").length).toBeGreaterThanOrEqual(28);
+    expect(recordedStats()).toBe("任务完成耗时30 分钟推进耗时35 分钟");
   });
 
   it("任务详情显示精确任务的推进记录并支持手动补录", async () => {

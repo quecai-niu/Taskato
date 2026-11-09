@@ -197,7 +197,8 @@ namespace Taskato.Services
         public async Task<FocusAnalyticsBridgeDto> GetPomodoroAnalyticsAsync(
             string period,
             DateTime anchorDate,
-            DateTimeOffset? observedAt = null)
+            DateTimeOffset? observedAt = null,
+            bool includeRecordedDurations = false)
         {
             var normalizedPeriod = period is "week" or "month" ? period : "day";
             var anchor = anchorDate.Date;
@@ -325,7 +326,7 @@ namespace Taskato.Services
                 .Distinct(StringComparer.Ordinal)
                 .Count();
 
-            return new FocusAnalyticsBridgeDto(
+            var analytics = new FocusAnalyticsBridgeDto(
                 normalizedPeriod,
                 anchor.ToString("yyyy-MM-dd"),
                 RangeLabel(normalizedPeriod, rangeStartLocal, rangeEndLocal),
@@ -339,6 +340,19 @@ namespace Taskato.Services
                 RoundSeconds(sessionDurations.Values.DefaultIfEmpty(0).Max()),
                 activeDays,
                 resultCells);
+
+            if (!includeRecordedDurations) return analytics;
+
+            var lastDate = rangeEndLocal.AddDays(-1);
+            var completions = await GetCompletionRecordsBetweenAsync(rangeStartLocal, lastDate);
+            var progress = await GetProgressRecordsBetweenAsync(rangeStartLocal, lastDate);
+            return analytics with
+            {
+                TaskDurationMinutes = completions
+                    .Where(record => record.IsActiveCompletion())
+                    .Sum(record => record.DurationMinutes ?? 0),
+                ProgressDurationMinutes = progress.Sum(record => record.DurationMinutes)
+            };
         }
 
         private static void AddPauseIntervalToCells(

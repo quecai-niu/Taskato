@@ -40,6 +40,8 @@ describe("软件时区", () => {
       expect(shiftCalendarDate("2026-12-31", 1)).toBe("2027-01-01");
       expect(shiftCalendarDate("2026-03-01", -1)).toBe("2026-02-28");
       expect(shiftCalendarDate("2026-07-15", 0, -1)).toBe("2026-06-15");
+      expect(shiftCalendarDate("2026-01-31", 0, 1)).toBe("2026-02-28");
+      expect(shiftCalendarDate("2028-03-31", 0, -1)).toBe("2028-02-29");
     }
   });
 

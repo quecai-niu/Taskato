@@ -41,7 +41,13 @@ export function formatAppDateTimeToMinute(value: string): string {
 export function shiftCalendarDate(date: string, days: number, months = 0): string {
   const value = new Date(`${date}T12:00:00Z`);
   value.setUTCDate(value.getUTCDate() + days);
-  value.setUTCMonth(value.getUTCMonth() + months);
+  if (months !== 0) {
+    const day = value.getUTCDate();
+    value.setUTCMonth(value.getUTCMonth() + months, 1);
+    const lastDay = new Date(value);
+    lastDay.setUTCMonth(lastDay.getUTCMonth() + 1, 0);
+    value.setUTCDate(Math.min(day, lastDay.getUTCDate()));
+  }
   return value.toISOString().slice(0, 10);
 }
 

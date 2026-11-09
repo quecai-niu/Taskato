@@ -78,9 +78,26 @@ internal static partial class Program
             var focusStart = instant.AddMinutes(-25);
             await database.StartPomodoroPhaseAsync("timezone", "时区测试", null, "", PomodoroFocusPhase.Work, focusStart, true);
             await database.EndPomodoroPhaseAsync("timezone", PomodoroFocusPhase.Work, instant.AddMinutes(5), "completed");
-            var analytics = await database.GetPomodoroAnalyticsAsync("day", appDate, instant.AddDays(2));
+            var analytics = await database.GetPomodoroAnalyticsAsync(
+                "day", appDate, instant.AddDays(2), includeRecordedDurations: true);
             Assert(analytics.WorkSeconds == 20 * 60 && analytics.Cells[0].StartsAt.EndsWith("+08:00"),
                 "跨午夜专注必须按软件时区分割且返回正确偏移。");
+            Assert(analytics.TaskDurationMinutes == 1 && analytics.ProgressDurationMinutes == 25,
+                "日统计应按软件时区的完成日期分别统计任务和推进耗时。");
+
+            var earlier = await AddTaskAsync(database, "本月较早完成");
+            await database.CompleteTaskWithHierarchyValidationAsync(earlier,
+                AppTime.ToStorage(appDate.AddDays(-8)), 7, CompletionTrigger.Manual);
+            var nextMonthStart = AppTime.ToStorage(new DateTime(2026, 8, 1));
+            await database.AddProgressRecordAsync(null, "次月午夜完成",
+                nextMonthStart.AddMinutes(-11), nextMonthStart, 11, 11,
+                "manual", TaskProgressSource.Manual);
+            var week = await database.GetPomodoroAnalyticsAsync("week", appDate, includeRecordedDurations: true);
+            var month = await database.GetPomodoroAnalyticsAsync("month", appDate, includeRecordedDurations: true);
+            Assert(week.TaskDurationMinutes == 3 && week.ProgressDurationMinutes == 36,
+                "周统计应使用所在自然周，包含当周的次月推进。");
+            Assert(month.TaskDurationMinutes == 10 && month.ProgressDurationMinutes == 25,
+                "月统计应使用所在自然月，排除次月起点的推进。");
 
             AppTime.OffsetMinutes = -420;
             Assert((await database.GetProgressRecordsForDateAsync(appDate)).Count == 0 &&

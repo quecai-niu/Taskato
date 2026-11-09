@@ -113,7 +113,7 @@ namespace Taskato.ViewModels
         public async Task LoadSummaryAsync()
         {
             var allRecords = await _dbService.GetCompletionRecordsOnAsync(CurrentDate);
-            var records = allRecords.Where(IsActiveCompletionRecord).ToList();
+            var records = allRecords.Where(record => record.IsActiveCompletion()).ToList();
 
             CompletedCount = records.Count;
             LeafCompletedCount = records.Count(record => record.CompletionKind == CompletionKind.LeafTask);
@@ -149,19 +149,6 @@ namespace Taskato.ViewModels
                 }
                 CompletionGroups.Add(summaryGroup);
             }
-        }
-
-        /// <summary>
-        /// 已删除任务无法再判断当前状态，因此继续保留完成时快照。
-        /// 对仍存在的任务，完成状态和完成时间必须同时匹配，才能排除已经取消或被后续完成替代的旧记录。
-        /// </summary>
-        private static bool IsActiveCompletionRecord(TaskCompletionRecord record)
-        {
-            if (record.CurrentTask is null)
-                return true;
-
-            return record.CurrentTask.IsCompleted &&
-                   record.CurrentTask.CompletedAt == record.CompletedAt;
         }
 
         private async Task BackfillTaskAsync()

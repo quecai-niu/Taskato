@@ -152,6 +152,8 @@ export interface FocusAnalyticsResult {
   workStartCount: number;
   longestSessionSeconds: number;
   activeDays: number;
+  taskDurationMinutes: number;
+  progressDurationMinutes: number;
   cells: FocusAnalyticsCellDto[];
 }
 

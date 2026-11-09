@@ -994,6 +994,18 @@ function buildMockFocusAnalytics(
   else end.setUTCMonth(end.getUTCMonth() + 1);
 
   const offsetMilliseconds = settings.timeZoneOffsetMinutes * 60_000;
+  const rangeStart = start.getTime() - offsetMilliseconds;
+  const rangeEnd = end.getTime() - offsetMilliseconds;
+  const isInRange = (value: string) => {
+    const timestamp = Date.parse(value);
+    return timestamp >= rangeStart && timestamp < rangeEnd;
+  };
+  const taskDurationMinutes = tasks
+    .filter((task) => task.isCompleted && task.completedAt && isInRange(task.completedAt))
+    .reduce((sum, task) => sum + (task.completionDurationMinutes ?? 0), 0);
+  const progressDurationMinutes = progressRecords
+    .filter((record) => isInRange(record.completedAt))
+    .reduce((sum, record) => sum + record.durationMinutes, 0);
   const stepMinutes = period === "month" ? 24 * 60 : 30;
   const cells = [];
   for (let cursor = new Date(start), index = 0; cursor < end; index += 1) {
@@ -1059,6 +1071,8 @@ function buildMockFocusAnalytics(
     workStartCount: cells.reduce((sum, cell) => sum + cell.workStarts.length, 0),
     longestSessionSeconds: 48 * 60,
     activeDays,
+    taskDurationMinutes,
+    progressDurationMinutes,
     cells,
   };
 }

@@ -23,7 +23,7 @@ namespace Taskato.Services.WebBridge
                 throw new BridgeRequestException("invalid_date", "锚点日期必须使用 yyyy-MM-dd 格式。");
             }
 
-            return await _database.GetPomodoroAnalyticsAsync(period, anchorDate);
+            return await _database.GetPomodoroAnalyticsAsync(period, anchorDate, includeRecordedDurations: true);
         }
     }
 }

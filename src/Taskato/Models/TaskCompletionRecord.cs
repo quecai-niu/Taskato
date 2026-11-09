@@ -59,6 +59,10 @@ namespace Taskato.Models
         [Ignore]
         public TaskItem? CurrentTask { get; set; }
 
+        // 现存任务需仍处于这一次完成状态，已删除任务继续使用完成快照。
+        public bool IsActiveCompletion() => CurrentTask is null ||
+            (CurrentTask.IsCompleted && CurrentTask.CompletedAt == CompletedAt);
+
         [Ignore]
         public double IndentWidth => DepthSnapshot * 22;
 
