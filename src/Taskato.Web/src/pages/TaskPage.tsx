@@ -1,4 +1,11 @@
-import { appDateTimeToIso, formatAppDate, formatAppTime, formatAppDateTime, toAppTimeInput } from "../time";
+import {
+  appDateTimeToIso,
+  formatAppDate,
+  formatAppDateTime,
+  formatAppDateTimeToMinute,
+  formatAppTime,
+  toAppTimeInput,
+} from "../time";
 import { taskDetails, taskTitle } from "../taskText";
 import {
   useCallback,
@@ -2386,10 +2393,24 @@ export function TaskPage({
             <span className="progress-target-badge">专注目标</span>
           )}
         </span>
-        <small>
-          {item.completionDurationMinutes
-            ? `${item.completionDurationMinutes} 分钟`
-            : ""}
+        <small className="subtask-row-meta">
+          <span>
+            创建 <time dateTime={item.createdAt}>
+              {formatAppDateTimeToMinute(item.createdAt)}
+            </time>
+          </span>
+          {item.isCompleted && (
+            <span>
+              完成 {item.completedAt ? (
+                <time dateTime={item.completedAt}>
+                  {formatAppDateTimeToMinute(item.completedAt)}
+                </time>
+              ) : "未记录"}
+            </span>
+          )}
+          {item.completionDurationMinutes ? (
+            <span>{item.completionDurationMinutes} 分钟</span>
+          ) : null}
         </small>
       </div>
     );

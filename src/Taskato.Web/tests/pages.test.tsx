@@ -379,6 +379,9 @@ describe("独立业务页面", () => {
     expect(details?.closest(".subtask-row")?.getAttribute("aria-label")).toContain(
       details?.textContent,
     );
+    const activeMetadata = details?.closest(".subtask-row")?.querySelector(".subtask-row-meta");
+    expect(activeMetadata?.querySelectorAll("time")).toHaveLength(1);
+    expect(activeMetadata?.textContent).toMatch(/^创建 \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
     expect(subtaskList.textContent).not.toContain("确定新版信息架构");
 
     const toggle = subtaskList.querySelector<HTMLButtonElement>(
@@ -392,6 +395,10 @@ describe("独立业务页面", () => {
 
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     expect(subtaskList.textContent).toContain("确定新版信息架构");
+    const completedMetadata = subtaskList.querySelector(".subtask-row.completed .subtask-row-meta");
+    expect(completedMetadata?.querySelectorAll("time")).toHaveLength(2);
+    expect(completedMetadata?.textContent).toMatch(/完成 \d{4}-\d{2}-\d{2} \d{2}:\d{2}/);
+    expect(completedMetadata?.textContent).toContain("28 分钟");
   });
 
   it("右键可标记多个专注目标，手动推进仍默认归属详情任务", async () => {

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from "vitest";
 import {
-  appDateTimeToIso, formatAppDateTime, formatAppTime, formatTimeZone,
+  appDateTimeToIso, formatAppDateTime, formatAppDateTimeToMinute, formatAppTime, formatTimeZone,
   setAppTimeZone, shiftCalendarDate, toAppDateInput, toAppTimeInput,
 } from "../src/time";
 
@@ -14,6 +14,7 @@ describe("软件时区", () => {
     expect(appDateTimeToIso("2026-07-30", "00:15")).toBe("2026-07-29T16:15:00.000Z");
     expect(formatAppTime(instant, { hour: "2-digit", minute: "2-digit" })).toBe("00:15");
     expect(formatAppDateTime(instant)).toContain("00:15");
+    expect(formatAppDateTimeToMinute(instant)).toBe("2026-07-30 00:15");
   });
 
   it("支持负偏移、半小时和四分之三小时，保持时间间隔不变", () => {

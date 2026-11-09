@@ -33,6 +33,10 @@ export function formatAppDateTime(value: string | Date, options?: Intl.DateTimeF
   return shifted(value).toLocaleString("zh-CN", { ...options, timeZone: "UTC", hour12: false });
 }
 
+export function formatAppDateTimeToMinute(value: string): string {
+  return shifted(value).toISOString().slice(0, 16).replace("T", " ");
+}
+
 // 日历翻页处理日期本身，不能把日期再次当成电脑时区中的瞬间转换。
 export function shiftCalendarDate(date: string, days: number, months = 0): string {
   const value = new Date(`${date}T12:00:00Z`);
