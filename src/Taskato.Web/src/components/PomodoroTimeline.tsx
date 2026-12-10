@@ -124,7 +124,8 @@ export function PomodoroTimeline({ timerId, timer }: { timerId?: string; timer?:
   useBridgeRefresh("focus.changed", () => void load());
   useEffect(() => bridge.subscribe("settings.changed", (payload) => {
     setPauseThresholdMinutes((payload as SettingsDto).timelinePauseThresholdMinutes);
-  }), []);
+    void load();
+  }), [load]);
 
   const visibleEntries: TimelineDisplayEntry[] = mode === "detailed" ? entries : simpleTimelineEntries(entries, pauseThresholdMinutes);
 

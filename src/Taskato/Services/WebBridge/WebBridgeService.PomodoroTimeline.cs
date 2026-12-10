@@ -14,7 +14,8 @@ namespace Taskato.Services.WebBridge
             var slotId = _taskWorkspace.GetFocusTimerSlotId(timer);
             await _taskWorkspace.FlushFocusTrackingAsync();
             var entries = await _database.GetPomodoroTimelineAsync(slotId);
-            var previousWorkSeconds = await _database.GetPreviousContinuousWorkSecondsAsync(slotId);
+            var previousWorkSeconds = await _database.GetPreviousContinuousWorkSecondsAsync(
+                slotId, _settings.Config.TimelinePauseThresholdMinutes);
             return new
             {
                 previousWorkSeconds,

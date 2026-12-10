@@ -33,6 +33,11 @@ internal static partial class Program
             await RunAppTimeTestsAsync();
             return;
         }
+        if (args.Contains("--timeline-only"))
+        {
+            await RunPomodoroTimelineContinuityTestsAsync();
+            return;
+        }
 
         var cliIndex = Array.IndexOf(args, "--cli-path");
         await RunAutomationTestsAsync(cliIndex >= 0 ? args[cliIndex + 1] : null, args.Contains("--automation-ipc"));
@@ -59,6 +64,7 @@ internal static partial class Program
             await RunPomodoroCompletionCaptureTestsAsync(testDirectory);
             await RunLegacyPomodoroProgressMigrationTestsAsync(testDirectory);
             await RunTaskReorderTestsAsync(testDirectory);
+            await RunPomodoroTimelineContinuityTestsAsync();
             database = new DatabaseService(databasePath);
             await database.InitializeAsync();
             await RunFocusAnalyticsTestsAsync(database);

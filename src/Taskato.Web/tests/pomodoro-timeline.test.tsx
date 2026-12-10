@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { bridge, type PomodoroTimelineDto } from "../src/bridge";
+import { bridge, type PomodoroTimelineDto, type TimerDto } from "../src/bridge";
 import { PomodoroTimeline } from "../src/components/PomodoroTimeline";
 import { setAppTimeZone } from "../src/time";
 
@@ -98,6 +98,35 @@ describe("番茄钟简略时间链", () => {
   it("阈值为零时保留全部开始和结束节点", async () => {
     await render(screenshotEntries(), 0);
     expect(rows()).toHaveLength(9);
+  });
+
+  it("修改暂停阈值后重新获取连续专注累计，同时刷新暂停时长", async () => {
+    const entries = [
+      event(3, "开始专注", "09:21:30", 90),
+      event(2, "专注时间到", "09:20:00", 600),
+      event(1, "开始专注", "09:10:00", 0),
+    ];
+    let threshold = 1;
+    let settingsChanged: ((payload: unknown) => void) | undefined;
+    vi.spyOn(bridge, "subscribe").mockImplementation((name, listener) => {
+      if (name === "settings.changed") settingsChanged = listener;
+      return () => {};
+    });
+    const request = vi.spyOn(bridge, "request").mockImplementation(async <T,>(method: string) => {
+      if (method === "pomodoro.timeline") return { entries, previousWorkSeconds: threshold > 1 ? 600 : 0 } as T;
+      if (method === "settings.get") return { timelinePauseThresholdMinutes: threshold } as T;
+      throw new Error(`未预期的请求：${method}`);
+    });
+    const timer = { phase: "work", status: "进行中", currentPhaseElapsedSeconds: 120 } as TimerDto;
+    await act(async () => { root.render(<PomodoroTimeline timerId="test" timer={timer} />); });
+    expect(host.textContent).toContain("当前连续专注已进行 2 分 0 秒");
+    expect(rows()[0].textContent).toContain("暂停时长 1 分 30 秒");
+
+    threshold = 2;
+    await act(async () => { settingsChanged!({ timelinePauseThresholdMinutes: threshold }); });
+    expect(host.textContent).toContain("当前连续专注已进行 12 分 0 秒");
+    expect(rows()[0].textContent).not.toContain("暂停时长");
+    expect(request.mock.calls.filter(([method]) => method === "pomodoro.timeline")).toHaveLength(2);
   });
 
   it("不跨过休息阶段合并专注", async () => {

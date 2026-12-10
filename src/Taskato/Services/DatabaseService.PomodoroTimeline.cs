@@ -4,8 +4,10 @@ namespace Taskato.Services
 {
     public partial class DatabaseService
     {
-        public async Task<double> GetPreviousContinuousWorkSecondsAsync(string timerSlotId)
+        public async Task<double> GetPreviousContinuousWorkSecondsAsync(string timerSlotId, int pauseThresholdMinutes)
         {
+            if (pauseThresholdMinutes <= 0) return 0;
+
             var current = await _db.Table<PomodoroFocusSessionRecord>()
                 .Where(session => session.TimerSlotId == timerSlotId)
                 .OrderByDescending(session => session.Id).FirstOrDefaultAsync();
@@ -21,13 +23,30 @@ namespace Taskato.Services
                 .Where(entry => entry.TimerSlotId == timerSlotId && entry.Title == "停止计时" &&
                     entry.OccurredAtUtc <= current.StartedAtUtc)
                 .OrderByDescending(entry => entry.Id).FirstOrDefaultAsync();
+            var boundaryId = boundary?.Id ?? 0;
+            var stoppedAt = lastStop?.OccurredAtUtc ?? DateTime.MinValue;
+            var sessions = await _db.Table<PomodoroFocusSessionRecord>()
+                .Where(session => session.TimerSlotId == timerSlotId && session.Id > boundaryId &&
+                    session.Id < current.Id && session.StartedAtUtc > stoppedAt)
+                .OrderByDescending(session => session.Id).ToListAsync();
+            var nextStart = current.StartedAtUtc;
+            var firstContinuousId = current.Id;
+            foreach (var session in sessions)
+            {
+                if (session.EndedAtUtc is not { } endedAt || endedAt > nextStart ||
+                    (nextStart - endedAt).TotalSeconds >= pauseThresholdMinutes * 60)
+                    break;
+                firstContinuousId = session.Id;
+                nextStart = session.StartedAtUtc;
+            }
+
             // 使用完整会话而非最近 100 条时间链；只累计已结束轮次的有效区间。
             var segments = await _db.QueryAsync<PomodoroFocusSegmentRecord>(
                 "SELECT segment.* FROM PomodoroFocusSegments AS segment " +
                 "INNER JOIN PomodoroFocusSessions AS session ON session.Id = segment.SessionId " +
-                "WHERE session.TimerSlotId = ? AND session.Id > ? AND session.Id < ? " +
-                "AND session.StartedAtUtc > ? AND segment.EndedAtUtc IS NOT NULL",
-                timerSlotId, boundary?.Id ?? 0, current.Id, lastStop?.OccurredAtUtc ?? DateTime.MinValue);
+                "WHERE session.TimerSlotId = ? AND session.Id >= ? AND session.Id < ? " +
+                "AND segment.EndedAtUtc IS NOT NULL",
+                timerSlotId, firstContinuousId, current.Id);
             return segments.Sum(segment => (segment.EndedAtUtc!.Value - segment.StartedAtUtc).TotalSeconds);
         }
 
