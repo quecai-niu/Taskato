@@ -1827,6 +1827,67 @@ describe("独立业务页面", () => {
     expect(host.textContent).not.toContain("立即切换到旧版界面");
   });
 
+  it("当天直接重算，等待期间阻止重复提交，失败后可重试并显示统计时间", async () => {
+    const reportError = vi.fn();
+    const original = bridge.request.bind(bridge);
+    let rejectRequest!: (error: Error) => void;
+    const request = vi.spyOn(bridge, "request").mockImplementation(
+      <T,>(method: string, params?: Record<string, unknown>) => {
+        if (method === "summary.recalculate")
+          return new Promise<T>((_, reject) => { rejectRequest = reject; });
+        return original<T>(method, params);
+      },
+    );
+    await renderAndFlush(<SummaryPage reportError={reportError} onOpenTask={vi.fn()} />);
+    const button = host.querySelector<HTMLButtonElement>(".heading-actions button")!;
+    const date = host.querySelector(".date-picker strong")!.textContent;
+    expect(button.textContent).toBe("重新统计");
+    await act(async () => button.click());
+    expect(button.textContent).toBe("统计中…");
+    expect(button.disabled).toBe(true);
+    expect(host.querySelector<HTMLButtonElement>('[aria-label="前一天"]')!.disabled).toBe(true);
+    await act(async () => button.click());
+    expect(request.mock.calls.filter(([method]) => method === "summary.recalculate"))
+      .toEqual([["summary.recalculate", { date }]]);
+    await act(async () => rejectRequest(new Error("写入失败")));
+    expect(reportError).toHaveBeenCalledOnce();
+    expect(button.disabled).toBe(false);
+    expect(host.querySelector(".summary-recalculation")?.textContent).toContain("重新统计失败");
+    request.mockImplementation(original);
+    await act(async () => button.click());
+    expect(host.querySelector(".summary-recalculation")?.textContent).toContain("已重新统计");
+    expect(host.querySelector(".summary-recalculation time")?.textContent).toMatch(/上次统计时间 .*\d\d:\d\d:\d\d/);
+  });
+
+  it("历史日期须确认后才重算，取消不提交，切换日期时反馈不会串到其他日报", async () => {
+    const request = vi.spyOn(bridge, "request");
+    await renderAndFlush(<SummaryPage reportError={vi.fn()} onOpenTask={vi.fn()} />);
+    const shift = (label: string) => act(async () =>
+      host.querySelector<HTMLButtonElement>(`[aria-label="${label}"]`)!.click());
+    await shift("前一天");
+    const date = host.querySelector(".date-picker strong")!.textContent;
+    const dialog = host.querySelector<HTMLDialogElement>(".summary-recalculate-modal")!;
+    dialog.showModal = vi.fn(() => { dialog.open = true; });
+    dialog.close = vi.fn(() => { dialog.open = false; });
+    const button = host.querySelector<HTMLButtonElement>(".heading-actions button")!;
+    await act(async () => button.click());
+    expect(dialog.open).toBe(true);
+    expect(dialog.textContent).toContain(date);
+    expect(dialog.textContent).toContain("不影响后续日期的任务安排");
+    await act(async () => dialog.querySelector<HTMLButtonElement>(".secondary-button")!.click());
+    expect(dialog.open).toBe(false);
+    expect(request.mock.calls.some(([method]) => method === "summary.recalculate")).toBe(false);
+    await act(async () => button.click());
+    await act(async () => dialog.querySelector<HTMLButtonElement>(".primary-button")!.click());
+    expect(request).toHaveBeenCalledWith("summary.recalculate", { date });
+    expect(dialog.open).toBe(false);
+    const time = host.querySelector<HTMLTimeElement>(".summary-recalculation time")!.dateTime;
+    await shift("后一天");
+    expect(host.querySelector(".summary-recalculation")?.textContent).not.toContain("已重新统计");
+    await shift("前一天");
+    expect(host.querySelector<HTMLTimeElement>(".summary-recalculation time")!.dateTime).toBe(time);
+  });
+
   it("工作日报区分原计划、额外完成、额外未完成和自动顺延", async () => {
     const original = bridge.request.bind(bridge);
     const summary = await original<SummaryResult>("summary.get");

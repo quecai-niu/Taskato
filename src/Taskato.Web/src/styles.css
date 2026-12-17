@@ -257,6 +257,15 @@ body{font-size:var(--font-control)}
 :root[data-theme="light"] .task-goal-badge.goal-tomorrow{color:#255fa8}
 :root[data-theme="light"] .task-goal-badge.goal-future{color:#7451a9}
 
+.summary-page .page-heading-row{flex-wrap:wrap;gap:14px}
+.summary-actions .heading-actions{flex-wrap:wrap}
+.summary-actions button:disabled,.summary-page .export-button:disabled{opacity:.55;cursor:wait}
+.summary-recalculation{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:5px 12px;min-height:16px;margin-top:7px;color:var(--text-2);font-size:var(--font-caption);font-variant-numeric:tabular-nums}
+.summary-recalculation span{display:inline-flex;align-items:center;gap:4px;color:var(--green)}
+.summary-recalculation .failed{color:var(--red)}
+.summary-recalculate-modal{margin:auto;width:min(430px,calc(100% - 48px));color:var(--text)}
+.summary-recalculate-modal>p{font-size:var(--font-body)}
+.summary-recalculate-modal::backdrop{background:var(--overlay);backdrop-filter:blur(5px)}
 .goal-report{container-type:inline-size;margin-bottom:16px;padding:18px 20px;border:1px solid var(--border);border-radius:10px;background:var(--surface)}
 .goal-report header,.goal-report-rate,.goal-report-list h4{display:flex;align-items:center;gap:10px}
 .goal-report header{justify-content:space-between;flex-wrap:wrap}

@@ -297,6 +297,10 @@ export function SummaryPage({
   const [summary, setSummary] = useState<SummaryResult | null>(null);
   const [backfill, setBackfill] = useState(false);
   const [operationStatus, setOperationStatus] = useState("");
+  const [recalculation, setRecalculation] = useState<"idle" | "pending" | "done" | "failed">("idle");
+  const recalculating = recalculation === "pending";
+  const recalculateDialog = useRef<HTMLDialogElement>(null);
+  const summaryVersion = useRef(0);
   const [taskOptions, setTaskOptions] = useState<TaskDto[]>([]);
   const [editingProgress, setEditingProgress] = useState<ProgressRecordDto | null>(
     null,
@@ -311,10 +315,12 @@ export function SummaryPage({
     useState<PendingProgressDelete | null>(null);
   const [deletingProgress, setDeletingProgress] = useState(false);
   const load = useCallback(async () => {
+    const version = ++summaryVersion.current;
     try {
-      setSummary(await bridge.request<SummaryResult>("summary.get", { date }));
+      const result = await bridge.request<SummaryResult>("summary.get", { date });
+      if (version === summaryVersion.current) setSummary(result);
     } catch (error) {
-      reportError(error);
+      if (version === summaryVersion.current) reportError(error);
     }
   }, [date, reportError]);
   useEffect(() => {
@@ -396,7 +402,25 @@ export function SummaryPage({
       setIsManagingProgress(false);
       setSelectedProgressIds(new Set());
       setPendingProgressDelete(null);
+      setRecalculation("idle");
+      setOperationStatus("");
+      setSummary(null);
       setDate(value);
+    }
+  };
+  const recalculate = async () => {
+    if (recalculating) return;
+    setRecalculation("pending");
+    setOperationStatus("");
+    try {
+      const result = await bridge.request<SummaryResult>("summary.recalculate", { date });
+      // 忽略重算前发出、但更晚才返回的自动刷新。
+      summaryVersion.current++;
+      setSummary(result);
+      setRecalculation("done");
+    } catch (error) {
+      setRecalculation("failed");
+      reportError(error);
     }
   };
   const runSummaryOperation = async (
@@ -424,22 +448,48 @@ export function SummaryPage({
           <h2>每日总结</h2>
           <p>额外完成单独统计，未完成的目标自动顺延至明天。</p>
         </div>
-        <div className="heading-actions">
-          <button
-            className="secondary-button"
-            onClick={() => void runSummaryOperation("summary.copy", "已复制")}
-          >
-            <Copy size={17} />
-            复制总结
-          </button>
-          <button className="primary-button" onClick={() => setBackfill(true)}>
-            <Plus size={17} />
-            补充任务
-          </button>
+        <div className="summary-actions">
+          <div className="heading-actions">
+            <button
+              className="secondary-button"
+              disabled={recalculating}
+              onClick={() => {
+                if (date === toLocalDateInput()) void recalculate();
+                else recalculateDialog.current?.showModal();
+              }}
+            >
+              <ArrowCounterClockwise size={17} />
+              {recalculating ? "统计中…" : "重新统计"}
+            </button>
+            <button
+              className="secondary-button"
+              disabled={recalculating}
+              onClick={() => void runSummaryOperation("summary.copy", "已复制")}
+            >
+              <Copy size={17} />
+              复制总结
+            </button>
+            <button className="primary-button" disabled={recalculating} onClick={() => setBackfill(true)}>
+              <Plus size={17} />
+              补充任务
+            </button>
+          </div>
+          <div className="summary-recalculation" role="status">
+            {recalculation === "done" && (
+              <span><Check size={14} weight="bold" />已重新统计，{summary?.goalReport?.generated === false ? "预览" : "日报"}已更新</span>
+            )}
+            {recalculation === "failed" && <span className="failed">重新统计失败，请重试</span>}
+            {summary?.recalculatedAt && (
+              <time dateTime={summary.recalculatedAt}>
+                上次统计时间 {toLocalDateInput(summary.recalculatedAt) !== date && `${toLocalDateInput(summary.recalculatedAt)} `}
+                {formatAppTime(summary.recalculatedAt, { hour: "2-digit", minute: "2-digit", second: "2-digit" })}
+              </time>
+            )}
+          </div>
         </div>
       </div>
       <div className="date-toolbar">
-        <IconButton label="前一天" onClick={() => shift(-1)}>
+        <IconButton label="前一天" disabled={recalculating} onClick={() => shift(-1)}>
           <CaretLeft size={18} />
         </IconButton>
         <div className="date-picker">
@@ -447,7 +497,7 @@ export function SummaryPage({
           <strong>{date}</strong>
           {date === toLocalDateInput() && <span>今天</span>}
         </div>
-        <IconButton label="后一天" onClick={() => shift(1)}>
+        <IconButton label="后一天" disabled={recalculating} onClick={() => shift(1)}>
           <CaretRight size={18} />
         </IconButton>
       </div>
@@ -688,6 +738,7 @@ export function SummaryPage({
           )}
           <button
             className="export-button"
+            disabled={recalculating}
             onClick={() => void runSummaryOperation("summary.export", "已导出")}
           >
             <DownloadSimple size={18} />
@@ -695,6 +746,30 @@ export function SummaryPage({
           </button>
         </aside>
       </div>
+      <dialog
+        ref={recalculateDialog}
+        className="modal summary-recalculate-modal"
+        aria-labelledby="recalculate-title"
+        aria-describedby="recalculate-description"
+      >
+        <header>
+          <h2 id="recalculate-title">重新统计 {date} 的日报？</h2>
+        </header>
+        <p id="recalculate-description">
+          将保留原定目标和已归档的成果，纳入补录记录，不影响后续日期的任务安排。
+        </p>
+        <footer>
+          <button className="secondary-button" autoFocus onClick={() => recalculateDialog.current?.close()}>
+            取消
+          </button>
+          <button className="primary-button" onClick={() => {
+            recalculateDialog.current?.close();
+            void recalculate();
+          }}>
+            确认重新统计
+          </button>
+        </footer>
+      </dialog>
       {progressContextMenu && (
         <ProgressContextMenu
           state={progressContextMenu}
