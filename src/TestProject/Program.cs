@@ -38,12 +38,18 @@ internal static partial class Program
             await RunPomodoroTimelineContinuityTestsAsync();
             return;
         }
+        if (args.Contains("--goals-only"))
+        {
+            await RunDailyGoalTestsAsync();
+            return;
+        }
 
         var cliIndex = Array.IndexOf(args, "--cli-path");
         await RunAutomationTestsAsync(cliIndex >= 0 ? args[cliIndex + 1] : null, args.Contains("--automation-ipc"));
         if (args.Contains("--automation-only")) return;
 
         await RunAppTimeTestsAsync();
+        await RunDailyGoalTestsAsync();
         // 既有测试使用系统本地时间夹具；时区行为在独立测试中覆盖。
         AppTime.OffsetMinutes = (int)TimeZoneInfo.Local.GetUtcOffset(DateTime.Now).TotalMinutes;
         RunCurrentTaskVisibilityTests();

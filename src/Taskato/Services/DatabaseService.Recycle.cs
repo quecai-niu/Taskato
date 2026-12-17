@@ -26,7 +26,7 @@ public partial class DatabaseService
     public async Task<IReadOnlyList<int>> RestoreTaskBranchAsync(int rootTaskId, bool replaceParent, int? parentId)
     {
         var restoredIds = new List<int>();
-        await _db.RunInTransactionAsync(connection =>
+        await RunTaskTransactionAsync(connection =>
         {
             var entry = connection.Find<TaskRecycleEntry>(rootTaskId)
                 ?? throw new BridgeRequestException("not_in_trash", "该 ID 不在回收站中，可能已恢复。");

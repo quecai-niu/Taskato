@@ -24,8 +24,9 @@ namespace Taskato.Services
         /// 构造函数 — 初始化数据库连接
         /// 数据库文件路径 = exe所在目录/Data/taskato.db
         /// </summary>
-        public DatabaseService(string? databasePath = null)
+        public DatabaseService(string? databasePath = null, Func<DateTime>? goalClock = null)
         {
+            _goalClock = goalClock ?? (() => AppTime.Now);
             if (string.IsNullOrWhiteSpace(databasePath))
             {
                 // 默认仍使用 exe 同级 Data 目录；可注入路径仅用于自动化测试和安全预览。
@@ -112,6 +113,9 @@ namespace Taskato.Services
             await InitializeFocusAnalyticsAsync();
             await _db.CreateTableAsync<PomodoroTimelineRecord>();
             await InitializeProgressRecordsAsync();
+            await _db.CreateTableAsync<TaskGoal>();
+            await _db.CreateTableAsync<DailyReportRow>();
+            await CheckDailyReportsAsync();
         }
 
         /// <summary>
@@ -160,7 +164,7 @@ namespace Taskato.Services
         public async Task<int> UpdateTaskAsync(TaskItem task)
         {
             var result = 0;
-            await _db.RunInTransactionAsync(connection =>
+            await RunTaskTransactionAsync(connection =>
             {
                 var storedTask = connection.Find<TaskItem>(task.Id);
                 if (storedTask is null) return;

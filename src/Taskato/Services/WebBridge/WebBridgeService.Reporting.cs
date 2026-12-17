@@ -15,8 +15,9 @@ namespace Taskato.Services.WebBridge
         private async Task<object> GetSummaryAsync(JsonElement parameters)
         {
             var date = OptionalDate(parameters, "date") ?? AppTime.Today;
-            var viewModel = new DailySummaryViewModel(_database) { CurrentDate = date };
-            await viewModel.LoadSummaryAsync();
+            var report = await _database.GetDailyReportAsync(date);
+            var viewModel = new DailySummaryViewModel(_database, date);
+            await viewModel.LoadSummaryAsync(date < AppTime.Today ? report?.CompletionIds : null);
             var focus = await _database.GetPomodoroAnalyticsAsync("day", date);
             var focusDurationMinutes = (int)Math.Round(focus.TotalSeconds / 60d, MidpointRounding.AwayFromZero);
             var progressRecords = await _database.GetProgressRecordsForDateAsync(date);
@@ -29,6 +30,7 @@ namespace Taskato.Services.WebBridge
             return new
             {
                 date = date.ToString("yyyy-MM-dd"),
+                goalReport = report == null ? null : BuildGoalReport(report, viewModel),
                 viewModel.SummaryLine,
                 viewModel.CompletedCount,
                 viewModel.LeafCompletedCount,
@@ -63,6 +65,29 @@ namespace Taskato.Services.WebBridge
                         exists = record.CurrentTask is not null
                     })
                 })
+            };
+        }
+
+        private static object BuildGoalReport(DailyReport report, DailySummaryViewModel summary)
+        {
+            var completed = summary.CompletionGroups.SelectMany(group => group.Records)
+                .DistinctBy(record => record.TaskId).ToDictionary(record => record.TaskId);
+            var planned = report.Today.Where(goal => !goal.IsExtra).ToList();
+            var plannedIds = planned.Select(goal => goal.TaskId).ToHashSet();
+            var done = plannedIds.Count(completed.ContainsKey);
+            return new
+            {
+                report.Generated,
+                completionRate = planned.Count == 0 ? (int?)null : (int)Math.Round(100d * done / planned.Count, MidpointRounding.AwayFromZero),
+                completedCount = done,
+                planned = planned.Select(goal => new
+                {
+                    goal.TaskId, goal.Title, goal.Carried, completed = completed.ContainsKey(goal.TaskId)
+                }).ToList(),
+                extraCompleted = completed.Values.Where(record => !plannedIds.Contains(record.TaskId))
+                    .Select(record => new { record.TaskId, title = TaskItem.FirstLine(record.TitleSnapshot) }).ToList(),
+                extraPending = report.Today.Where(goal => goal.IsExtra && !completed.ContainsKey(goal.TaskId)).ToList(),
+                report.Tomorrow
             };
         }
 
@@ -119,6 +144,8 @@ namespace Taskato.Services.WebBridge
                 JsonSerializer.SerializeToElement(new { date = date.ToString("yyyy-MM-dd") })), _jsonOptions);
             var builder = new StringBuilder();
             builder.AppendLine($"{date:yyyy-MM-dd} 每日总结");
+            if (summary.GetProperty("goalReport") is { ValueKind: JsonValueKind.Object } report)
+                AppendGoalReport(builder, report);
             builder.AppendLine(summary.GetProperty("summaryLine").GetString());
             builder.AppendLine(
                 $"专注时长：{summary.GetProperty("focusDurationDisplay").GetString()}" +
@@ -142,6 +169,28 @@ namespace Taskato.Services.WebBridge
                     builder.AppendLine($"- {record.GetProperty("titleSnapshot").GetString()}（{record.GetProperty("kindDisplay").GetString()}）");
             }
             return builder.ToString();
+        }
+
+        private static void AppendGoalReport(StringBuilder builder, JsonElement report)
+        {
+            var rate = report.GetProperty("completionRate");
+            var count = report.GetProperty("planned").GetArrayLength();
+            builder.AppendLine(count == 0 ? "今日无原定目标" :
+                $"今日目标完成率 {rate}%（{report.GetProperty("completedCount")}/{count}）");
+            foreach (var (key, title) in new[] { ("planned", "今日目标"), ("extraCompleted", "额外完成"),
+                         ("extraPending", "额外未完成"), ("tomorrow", "明日目标") })
+            {
+                builder.AppendLine($"[{title}]");
+                var entries = report.GetProperty(key);
+                if (entries.GetArrayLength() == 0) builder.AppendLine("无");
+                foreach (var item in entries.EnumerateArray())
+                {
+                    var done = key == "extraCompleted" || (key == "planned" && item.GetProperty("completed").GetBoolean());
+                    var carried = item.TryGetProperty("carried", out var flag) && flag.GetBoolean();
+                    builder.AppendLine($"- [{(done ? "√" : " ")}] {item.GetProperty("title")}{(carried ? "（自动顺延）" : "")}");
+                }
+            }
+            builder.AppendLine();
         }
 
         private static string FormatDuration(int totalMinutes)

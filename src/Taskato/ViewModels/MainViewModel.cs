@@ -356,6 +356,14 @@ namespace Taskato.ViewModels
             // ---------- 跨天检测定时器 ----------
             _dayChangeTimer.Tick += async (_, _) =>
             {
+                try
+                {
+                    await _dbService.CheckDailyReportsAsync();
+                }
+                catch (Exception exception)
+                {
+                    DiagnosticsService.Log("检查目标和日报失败", exception);
+                }
                 if (AppTime.Today != _lastCheckDate)
                 {
                     var yesterdayDate = _lastCheckDate; // 跨天前的日期（即"昨天"）

@@ -16,15 +16,14 @@ namespace Taskato.ViewModels
     }
 
     /// <summary>
-    /// 每日总结基于不可变完成记录生成，但只展示当前仍然有效的最后一次完成。
-    /// 取消完成不会删除历史记录，只会让对应记录退出每日总结。
+    /// 每日总结展示有效完成记录，归档后的日报按当时保存的完成记录编号回看。
     /// </summary>
     public class DailySummaryViewModel : ViewModelBase
     {
         private readonly DatabaseService _dbService;
         public DatabaseService DatabaseService => _dbService;
 
-        private DateTime _currentDate = AppTime.Today;
+        private DateTime _currentDate;
         public DateTime CurrentDate
         {
             get => _currentDate;
@@ -95,9 +94,10 @@ namespace Taskato.ViewModels
         public ICommand ExportCommand { get; }
         public ICommand BackfillTaskCommand { get; }
 
-        public DailySummaryViewModel(DatabaseService dbService)
+        public DailySummaryViewModel(DatabaseService dbService, DateTime? date = null)
         {
             _dbService = dbService;
+            _currentDate = date ?? AppTime.Today;
 
             GoPrevCommand = new RelayCommand(_ => CurrentDate = CurrentDate.AddDays(-1));
             GoNextCommand = new RelayCommand(_ =>
@@ -110,10 +110,14 @@ namespace Taskato.ViewModels
             BackfillTaskCommand = new RelayCommand(async _ => await BackfillTaskAsync());
         }
 
-        public async Task LoadSummaryAsync()
+        public async Task LoadSummaryAsync(IReadOnlySet<int>? archivedCompletionIds = null)
         {
             var allRecords = await _dbService.GetCompletionRecordsOnAsync(CurrentDate);
-            var records = allRecords.Where(record => record.IsActiveCompletion()).ToList();
+            // 归档保留当日有效的完成事实，仍允许用户显式补录过去的成果。
+            var records = allRecords.Where(record => archivedCompletionIds == null
+                ? record.IsActiveCompletion()
+                : archivedCompletionIds.Contains(record.Id) ||
+                  (record.TriggerType == CompletionTrigger.Backfill && record.IsActiveCompletion())).ToList();
 
             CompletedCount = records.Count;
             LeafCompletedCount = records.Count(record => record.CompletionKind == CompletionKind.LeafTask);

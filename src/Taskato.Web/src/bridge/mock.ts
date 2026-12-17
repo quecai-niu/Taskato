@@ -1,4 +1,5 @@
 import { taskTitle } from "../taskText";
+import { shiftCalendarDate, toAppDateInput, toAppTimeInput } from "../time";
 import type {
   BridgeApi,
   FocusAnalyticsResult,
@@ -315,14 +316,38 @@ export class MockBridge implements BridgeApi {
               : null,
         };
         break;
-      case "tasks.list":
+      case "tasks.list": {
+        const today = toAppDateInput();
+        const list = tasks.map((task) => ({
+          ...task,
+          goal: task.isCompleted ? null : this.visibleGoal(task, today),
+          hasImages: this.images.some((image) => image.taskId === task.id),
+        }));
         result = {
-          tasks: tasks.map((task) => ({ ...task, hasImages: this.images.some((image) => image.taskId === task.id) })),
-          detailTasks: tasks.map((task) => ({ ...task, hasImages: this.images.some((image) => image.taskId === task.id) })),
+          tasks: list,
+          detailTasks: list,
           selectedTaskId: tasks[0]?.id ?? null,
           maximumDepth: 5,
         } satisfies TaskListResult;
         break;
+      }
+      case "tasks.setGoal": {
+        const task = tasks.find((item) => item.id === params.taskId);
+        const days = params.days;
+        if (!task || task.isCompleted) throw new Error("请选择未完成的任务。");
+        if (days !== null && (typeof days !== "number" || !Number.isInteger(days) || days < 0))
+          throw new Error("目标天数无效。");
+        task.goal = days === null ? null : {
+          date: shiftCalendarDate(toAppDateInput(), days),
+          isExtra: days === 0,
+          carried: false,
+        };
+        if (days === 0 && toAppTimeInput() >= "17:00") this.lateGoals.set(task.id, toAppDateInput());
+        else this.lateGoals.delete(task.id);
+        result = { taskId: task.id, days };
+        this.emit("tasks.changed", {});
+        break;
+      }
       case "tasks.options":
         result = tasks;
         break;
@@ -518,7 +543,7 @@ export class MockBridge implements BridgeApi {
         this.emit("tasks.changed", {});
         break;
       case "summary.get":
-        result = this.summary(String(params.date ?? now.slice(0, 10)));
+        result = this.summary(String(params.date ?? toAppDateInput()));
         break;
       case "progress.list": {
         const taskId = Number(params.taskId);
@@ -879,8 +904,23 @@ export class MockBridge implements BridgeApi {
   private emit(eventName: string, payload: unknown): void {
     this.listeners.get(eventName)?.forEach((listener) => listener(payload));
   }
+  private readonly lateGoals = new Map<number, string>();
+
+  private visibleGoal(task: TaskDto, date: string) {
+    const goal = task.goal;
+    if (!goal || goal.date > date) return goal;
+    if (toAppTimeInput() >= "17:00" && this.lateGoals.get(task.id) !== date)
+      return { date: shiftCalendarDate(date, 1), isExtra: false, carried: true };
+    return goal.date < date ? { date, isExtra: false, carried: true } : goal;
+  }
+
   private summary(date: string): SummaryResult {
-    const completed = tasks.filter((task) => task.isCompleted);
+    const completed = tasks.filter((task) => task.isCompleted && task.completedAt && toAppDateInput(task.completedAt) === date);
+    const item = (task: TaskDto) => ({ taskId: task.id, title: taskTitle(task.title) });
+    const planned = tasks.filter(({ goal }) => goal && (goal.date < date || (goal.date === date && !goal.isExtra)))
+      .map((task) => ({ ...item(task), completed: completed.includes(task), carried: task.goal?.date !== date }));
+    const done = planned.filter((goal) => goal.completed).length;
+    const tomorrow = shiftCalendarDate(date, 1);
     const taskDurationMinutes = completed.reduce(
       (sum, task) => sum + (task.completionDurationMinutes ?? 0),
       0,
@@ -900,6 +940,16 @@ export class MockBridge implements BridgeApi {
     };
     return {
       date,
+      goalReport: date === toAppDateInput() ? {
+        generated: toAppTimeInput() >= "17:00",
+        completionRate: planned.length ? Math.round(done * 100 / planned.length) : null,
+        completedCount: done,
+        planned,
+        extraCompleted: completed.filter((task) => !planned.some((goal) => goal.taskId === task.id)).map(item),
+        extraPending: tasks.filter((task) => task.goal?.date === date && task.goal.isExtra && !task.isCompleted).map(item),
+        tomorrow: tasks.filter((task) => !task.isCompleted && this.visibleGoal(task, date)?.date === tomorrow)
+          .map((task) => ({ ...item(task), carried: task.goal?.date !== tomorrow })),
+      } : null,
       summaryLine: `今天完成了 ${completed.length} 项有效成果。`,
       completedCount: completed.length,
       leafCompletedCount: completed.length,

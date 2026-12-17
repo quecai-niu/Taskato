@@ -19,7 +19,10 @@ namespace Taskato.Models.BridgeDtos
         int? CompletionDurationMinutes)
     {
         public bool HasImages { get; init; }
+        public TaskGoalDto? Goal { get; init; }
     }
+
+    public sealed record TaskGoalDto(string Date, bool IsExtra, bool Carried);
 
     public sealed record TaskProgressBridgeDto(
         int Id,

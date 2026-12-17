@@ -124,6 +124,7 @@ namespace Taskato.Services.WebBridge
                 "tasks.parentCandidates" => await GetParentCandidatesAsync(request.Params),
                 "tasks.add" => await AddTaskAsync(request.Params),
                 "tasks.update" => await UpdateTaskAsync(request.Params),
+                "tasks.setGoal" => await SetTaskGoalAsync(request.Params),
                 "tasks.toggle" => await ToggleTaskAsync(request.Params),
                 "tasks.completeDialog" => await CompleteTaskWithNativeDialogAsync(request.Params),
                 "tasks.delete" => await DeleteTaskAsync(request.Params),
@@ -170,6 +171,18 @@ namespace Taskato.Services.WebBridge
         {
             var tasks = PrepareTaskTree(await _database.GetTaskTreeItemsAsync());
             var imageTaskIds = await _database.GetTaskIdsWithImagesAsync();
+            var goals = await _database.GetTaskGoalsAsync();
+            TaskBridgeDto WithDetails(TaskItem task)
+            {
+                TaskGoalDto? goal = null;
+                if (!task.IsCompleted && goals.TryGetValue(task.Id, out var item))
+                {
+                    var date = item.CarryTomorrow ? item.Day.AddDays(1) : item.Day;
+                    goal = new TaskGoalDto(date.ToString("yyyy-MM-dd"),
+                        item.IsExtra && !item.CarryTomorrow, item.CarryTomorrow || item.Carried);
+                }
+                return ToTaskDto(task) with { HasImages = imageTaskIds.Contains(task.Id), Goal = goal };
+            }
             var visibleTaskIds = CurrentTaskVisibility.GetVisibleTaskIds(tasks, AppTime.Today);
             var visibleTasks = tasks.Where(task => visibleTaskIds.Contains(task.Id)).ToList();
             var selectedTaskId = _taskWorkspace.SelectedTask?.Id;
@@ -178,12 +191,22 @@ namespace Taskato.Services.WebBridge
 
             return new
             {
-                tasks = visibleTasks.Select(task => ToTaskDto(task) with { HasImages = imageTaskIds.Contains(task.Id) }).ToList(),
+                tasks = visibleTasks.Select(WithDetails).ToList(),
                 // 左侧树只展示当前任务；详情区仍需完整直属子任务，二者不能共用过滤后的集合。
-                detailTasks = tasks.Select(task => ToTaskDto(task) with { HasImages = imageTaskIds.Contains(task.Id) }).ToList(),
+                detailTasks = tasks.Select(WithDetails).ToList(),
                 selectedTaskId,
                 maximumDepth = DatabaseService.MaximumTaskDepth
             };
+        }
+
+        private async Task<object> SetTaskGoalAsync(JsonElement parameters)
+        {
+            var taskId = RequiredInt(parameters, "taskId");
+            int? days = parameters.TryGetProperty("days", out var value) && value.ValueKind == JsonValueKind.Null
+                ? null
+                : RequiredInt(parameters, "days");
+            await _database.SetTaskGoalAsync(taskId, days);
+            return new { taskId, days };
         }
 
         private async Task<object> GetTaskOptionsAsync()

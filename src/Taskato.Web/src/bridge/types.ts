@@ -9,6 +9,7 @@ export interface TaskDto {
   orderIndex: number;
   hasChildren: boolean;
   hasImages?: boolean;
+  goal?: { date: string; isExtra: boolean; carried: boolean } | null;
   canAddChild: boolean;
   completedLeafCount: number;
   totalLeafCount: number;
@@ -169,8 +170,26 @@ export interface SummaryRecord {
   exists: boolean;
 }
 
+export interface GoalItem {
+  taskId: number;
+  title: string;
+  completed?: boolean;
+  carried?: boolean;
+}
+
+export interface GoalReport {
+  generated: boolean;
+  completionRate: number | null;
+  completedCount: number;
+  planned: GoalItem[];
+  extraCompleted: GoalItem[];
+  extraPending: GoalItem[];
+  tomorrow: GoalItem[];
+}
+
 export interface SummaryResult {
   date: string;
+  goalReport?: GoalReport | null;
   summaryLine: string;
   completedCount: number;
   leafCompletedCount: number;

@@ -46,7 +46,7 @@ namespace Taskato.Services
             if (string.IsNullOrWhiteSpace(title)) return null;
 
             TaskItem? createdTask = null;
-            await _db.RunInTransactionAsync(connection =>
+            await RunTaskTransactionAsync(connection =>
             {
                 var tasks = connection.Table<TaskItem>().ToList();
                 var storedParent = tasks.FirstOrDefault(t => t.Id == parent.Id);
@@ -92,7 +92,7 @@ namespace Taskato.Services
             CompletionTrigger triggerType)
         {
             var operationResult = new TaskCompletionResult();
-            await _db.RunInTransactionAsync(connection =>
+            await RunTaskTransactionAsync(connection =>
             {
                 var tasks = connection.Table<TaskItem>().ToList();
                 var storedTask = tasks.FirstOrDefault(t => t.Id == task.Id);
@@ -137,7 +137,7 @@ namespace Taskato.Services
         public async Task<int> ReopenTaskWithHierarchyRulesAsync(TaskItem task)
         {
             var changedCount = 0;
-            await _db.RunInTransactionAsync(connection =>
+            await RunTaskTransactionAsync(connection =>
             {
                 var tasks = connection.Table<TaskItem>().ToList();
                 var storedTask = tasks.FirstOrDefault(candidate => candidate.Id == task.Id);
@@ -165,7 +165,7 @@ namespace Taskato.Services
         public async Task<TaskMoveResult> MoveTaskAsync(int taskId, int? newParentId)
         {
             var result = new TaskMoveResult();
-            await _db.RunInTransactionAsync(connection =>
+            await RunTaskTransactionAsync(connection =>
             {
                 var tasks = connection.Table<TaskItem>().ToList();
                 var task = tasks.FirstOrDefault(t => t.Id == taskId);
@@ -318,7 +318,7 @@ namespace Taskato.Services
         public async Task<int> DeleteTaskAsync(TaskItem task, TaskDeleteMode deleteMode)
         {
             var affectedRows = 0;
-            await _db.RunInTransactionAsync(connection =>
+            await RunTaskTransactionAsync(connection =>
             {
                 var tasks = connection.Table<TaskItem>().ToList();
                 var storedTask = tasks.FirstOrDefault(t => t.Id == task.Id);
