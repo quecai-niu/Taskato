@@ -22,8 +22,9 @@ namespace Taskato.Services.WebBridge
             if (recalculate && date > AppTime.Today)
                 throw new BridgeRequestException("future_date", "不能重新统计未来日期的日报。");
             var report = await _database.GetDailyReportAsync(date);
+            var isArchived = report?.Generated == true && await _database.IsReportArchivedAsync(date);
             var viewModel = new DailySummaryViewModel(_database, date);
-            await viewModel.LoadSummaryAsync(date < AppTime.Today ? report?.CompletionIds : null);
+            await viewModel.LoadSummaryAsync(isArchived ? report?.CompletionIds : null);
             var focus = await _database.GetPomodoroAnalyticsAsync("day", date);
             var focusDurationMinutes = (int)Math.Round(focus.TotalSeconds / 60d, MidpointRounding.AwayFromZero);
             var progressRecords = await _database.GetProgressRecordsForDateAsync(date);
@@ -34,7 +35,7 @@ namespace Taskato.Services.WebBridge
             var taskDurationMinutes = viewModel.TotalDurationMinutes;
             var totalDurationMinutes = taskDurationMinutes + progressDurationMinutes;
             if (recalculate)
-                report = await _database.RecalculateDailyReportAsync(date,
+                report = await _database.RecalculateDailyReportAsync(date, isArchived,
                     viewModel.CompletionGroups.SelectMany(group => group.Records).ToList());
             return new
             {

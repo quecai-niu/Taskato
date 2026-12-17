@@ -136,7 +136,13 @@ namespace Taskato.Services
             return preview! with { RecalculatedAt = row?.RecalculatedAt };
         }
 
-        internal async Task<DailyReport> RecalculateDailyReportAsync(DateTime day, IReadOnlyList<TaskCompletionRecord> records)
+        // 时区回退可能使已结算的日期再次成为“今天”，此时仍按历史快照统计。
+        internal async Task<bool> IsReportArchivedAsync(DateTime day) =>
+            day.Date < _goalClock().Date ||
+            await _db.Table<DailyReportRow>().Where(row => row.Day > day.Date).CountAsync() > 0;
+
+        internal async Task<DailyReport> RecalculateDailyReportAsync(
+            DateTime day, bool isArchived, IReadOnlyList<TaskCompletionRecord> records)
         {
             day = day.Date;
             DailyReport? report = null;
@@ -147,7 +153,7 @@ namespace Taskato.Services
                     throw new BridgeRequestException("future_date", "不能重新统计未来日期的日报。");
 
                 var row = connection.Find<DailyReportRow>(day) ?? new DailyReportRow { Day = day };
-                if (day == now.Date)
+                if (day == now.Date && !isArchived)
                 {
                     // 17 点前只更新预览。之后沿用当前顺延标记，晚间新加的额外目标仍在零点结算。
                     var generated = AdvanceReports(connection, now);
@@ -160,8 +166,9 @@ namespace Taskato.Services
                     var completed = records.Select(record => record.TaskId).ToHashSet();
                     var tomorrow = archived?.Tomorrow
                         .Where(goal => !goal.Carried || !completed.Contains(goal.TaskId)).ToList() ?? new();
-                    report = new DailyReport(true, archived?.Today ?? new(), tomorrow,
-                        records.Select(record => record.Id).ToHashSet());
+                    var completionIds = archived?.CompletionIds ?? new HashSet<int>();
+                    completionIds.UnionWith(records.Select(record => record.Id));
+                    report = new DailyReport(true, archived?.Today ?? new(), tomorrow, completionIds);
                 }
                 row.Content = report.Generated ? JsonSerializer.Serialize(report) : null;
                 row.RecalculatedAt = AppTime.ToStorage(now);

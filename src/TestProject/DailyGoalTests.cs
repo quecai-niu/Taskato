@@ -160,6 +160,11 @@ internal static partial class Program
             Assert(saved.GetProperty("goalReport").GetProperty("completionRate").GetInt32() == 100 &&
                    saved.GetProperty("recalculatedAt").GetDateTime() == AppTime.ToStorage(now),
                 "重新进入历史日报应保留手动统计时间和已归档的补录结果。");
+            now = day.AddHours(10);
+            var afterRollback = await ReadReport(day);
+            Assert(afterRollback.GetProperty("goalReport").GetRawText() == correctedGoals.GetRawText() &&
+                   (await db.GetDailyReportAsync(day))!.Generated,
+                "软件日期回退后，重算不能用当天预览覆盖已归档的目标和成果。");
             Console.WriteLine("PASS: 目标设置、日报生成、跨天顺延、重新统计及历史归档测试通过。");
         }
         finally
