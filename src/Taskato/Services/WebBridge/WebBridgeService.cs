@@ -136,6 +136,7 @@ namespace Taskato.Services.WebBridge
                 "tasks.reorder" => await ReorderTasksAsync(request.Params),
                 "search.global" => await GlobalSearchAsync(request.Params),
                 "summary.get" => await GetSummaryAsync(request.Params),
+                "summary.recalculate" => await GetSummaryAsync(request.Params, recalculate: true),
                 "summary.candidates" => await GetSummaryCandidatesAsync(),
                 "summary.backfill" => await BackfillTaskAsync(request.Params),
                 "summary.copy" => await CopySummaryAsync(request.Params),

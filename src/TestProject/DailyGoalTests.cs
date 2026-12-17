@@ -18,6 +18,9 @@ internal static partial class Program
         var db = new DatabaseService(path, () => now);
         try
         {
+            // 旧版日报表没有手动统计时间，升级后仍应支持生成和归档。
+            using (var legacy = new SQLite.SQLiteConnection(path))
+                legacy.Execute("CREATE TABLE DailyReports (Day INTEGER PRIMARY KEY, Content TEXT)");
             await db.InitializeAsync();
             var original = await AddTaskAsync(db, "原计划");
             var pending = await AddTaskAsync(db, "原计划未完成");
@@ -105,7 +108,59 @@ internal static partial class Program
                 Assert(list.GetProperty(key).EnumerateArray().Single(t => t.GetProperty("Id").GetInt32() == pending.Id)
                     .GetProperty("Goal").GetProperty("Date").GetString() == now.AddDays(2).ToString("yyyy-MM-dd"),
                     "列表与详情应同步返回目标日期。");
-            Console.WriteLine("PASS: 目标设置、日报生成、晚间完成、离线顺延及历史归档测试通过。");
+            async Task<JsonElement> ReadReport(DateTime date, string method = "summary.recalculate")
+            {
+                var result = await Call(method, new { date = date.ToString("yyyy-MM-dd") });
+                Assert(result.Ok, $"日报统计失败：{result.Error?.Message}");
+                return JsonSerializer.SerializeToElement(result.Result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
+            }
+            Assert(!(await Call("summary.recalculate", new { date = "错误日期" })).Ok &&
+                   !(await Call("summary.recalculate", new { date = AppTime.Today.AddDays(1).ToString("yyyy-MM-dd") })).Ok,
+                "重新统计不能将错误日期当成今天或创建未来日报。");
+            await db.SetTaskGoalAsync(original.Id, 0);
+            var morning = await ReadReport(now);
+            Assert(!morning.GetProperty("goalReport").GetProperty("generated").GetBoolean() &&
+                   morning.GetProperty("goalReport").GetProperty("tomorrow").GetArrayLength() == 0 &&
+                   morning.GetProperty("recalculatedAt").GetDateTime() == AppTime.ToStorage(now),
+                "17 点前重新统计只能刷新预览并记录统计时间。");
+            now = now.Date.AddHours(17);
+            var night = await ReadReport(now);
+            Assert(night.GetProperty("goalReport").GetProperty("tomorrow").GetArrayLength() == 2,
+                "17 点后手动统计应包含自动顺延的目标。");
+            await db.CompleteTaskAsync(original, AppTime.ToStorage(now), 8);
+            var lateExtra = await AddTaskAsync(db, "17 点后新增的目标");
+            await db.SetTaskGoalAsync(lateExtra.Id, 0);
+            var updated = await ReadReport(now);
+            Assert(updated.GetProperty("goalReport").GetProperty("tomorrow").GetArrayLength() == 1 &&
+                   updated.GetProperty("goalReport").GetProperty("extraPending").GetArrayLength() == 1,
+                "重算应剔除已完成的顺延项，不提前顺延晚间新增的目标。");
+
+            await db.DeleteTaskAsync(other);
+            await db.CompleteTaskWithHierarchyValidationAsync(pending, AppTime.ToStorage(day.AddHours(15)), 6, CompletionTrigger.Backfill);
+            await db.AddProgressRecordAsync(null, "补录推进", AppTime.ToStorage(day.AddHours(14)),
+                AppTime.ToStorage(day.AddHours(14).AddMinutes(7)), 7, 7, "manual", TaskProgressSource.Manual);
+            var laterReport = JsonSerializer.Serialize(await db.GetDailyReportAsync(day.AddDays(1)));
+            var activeGoals = JsonSerializer.Serialize(await db.GetTaskGoalsAsync());
+            var corrected = await ReadReport(day);
+            var correctedGoals = corrected.GetProperty("goalReport");
+            Assert(correctedGoals.GetProperty("completionRate").GetInt32() == 100 &&
+                   correctedGoals.GetProperty("extraCompleted").GetArrayLength() == 2 &&
+                   correctedGoals.GetProperty("tomorrow").EnumerateArray().Single().GetProperty("taskId").GetInt32() == late.Id &&
+                   correctedGoals.GetProperty("planned").EnumerateArray().Any(item => item.GetProperty("title").GetString() == "原计划未完成") &&
+                   corrected.GetProperty("taskDurationMinutes").GetInt32() == 33 &&
+                   corrected.GetProperty("progressDurationMinutes").GetInt32() == 7,
+                "重算要保留历史标题、已删除和重新打开的成果，纳入补录并修正本日报顺延与耗时。");
+            var repeat = await ReadReport(day);
+            Assert(repeat.GetProperty("goalReport").GetRawText() == correctedGoals.GetRawText() &&
+                   JsonSerializer.Serialize(await db.GetTaskGoalsAsync()) == activeGoals &&
+                   JsonSerializer.Serialize(await db.GetDailyReportAsync(day.AddDays(1))) == laterReport,
+                "重复统计同一历史日期不能改变实际安排或后续日报。");
+            await db.ReopenTaskWithHierarchyRulesAsync(pending);
+            var saved = await ReadReport(day, "summary.get");
+            Assert(saved.GetProperty("goalReport").GetProperty("completionRate").GetInt32() == 100 &&
+                   saved.GetProperty("recalculatedAt").GetDateTime() == AppTime.ToStorage(now),
+                "重新进入历史日报应保留手动统计时间和已归档的补录结果。");
+            Console.WriteLine("PASS: 目标设置、日报生成、跨天顺延、重新统计及历史归档测试通过。");
         }
         finally
         {

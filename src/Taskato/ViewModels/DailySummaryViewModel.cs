@@ -114,10 +114,13 @@ namespace Taskato.ViewModels
         {
             var allRecords = await _dbService.GetCompletionRecordsOnAsync(CurrentDate);
             // 归档保留当日有效的完成事实，仍允许用户显式补录过去的成果。
-            var records = allRecords.Where(record => archivedCompletionIds == null
-                ? record.IsActiveCompletion()
-                : archivedCompletionIds.Contains(record.Id) ||
-                  (record.TriggerType == CompletionTrigger.Backfill && record.IsActiveCompletion())).ToList();
+            var records = archivedCompletionIds == null
+                ? allRecords.Where(record => record.IsActiveCompletion()).ToList()
+                : allRecords.Where(record => archivedCompletionIds.Contains(record.Id) ||
+                        (record.TriggerType == CompletionTrigger.Backfill && record.IsActiveCompletion()))
+                    .OrderByDescending(record => record.Id)
+                    .DistinctBy(record => record.TaskId)
+                    .ToList();
 
             CompletedCount = records.Count;
             LeafCompletedCount = records.Count(record => record.CompletionKind == CompletionKind.LeafTask);

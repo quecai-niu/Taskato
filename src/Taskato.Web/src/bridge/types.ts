@@ -189,6 +189,7 @@ export interface GoalReport {
 
 export interface SummaryResult {
   date: string;
+  recalculatedAt?: string | null;
   goalReport?: GoalReport | null;
   summaryLine: string;
   completedCount: number;

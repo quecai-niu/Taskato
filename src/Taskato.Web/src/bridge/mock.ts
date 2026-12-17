@@ -545,6 +545,14 @@ export class MockBridge implements BridgeApi {
       case "summary.get":
         result = this.summary(String(params.date ?? toAppDateInput()));
         break;
+      case "summary.recalculate": {
+        const date = String(params.date);
+        if (!/^\d{4}-\d{2}-\d{2}$/.test(date) || date > toAppDateInput() || shiftCalendarDate(date, 0) !== date)
+          throw new Error("请选择有效的日报日期。");
+        this.recalculatedAt.set(date, new Date().toISOString());
+        result = this.summary(date);
+        break;
+      }
       case "progress.list": {
         const taskId = Number(params.taskId);
         const descendantIds = new Set<number>([taskId]);
@@ -905,6 +913,7 @@ export class MockBridge implements BridgeApi {
     this.listeners.get(eventName)?.forEach((listener) => listener(payload));
   }
   private readonly lateGoals = new Map<number, string>();
+  private readonly recalculatedAt = new Map<string, string>();
 
   private visibleGoal(task: TaskDto, date: string) {
     const goal = task.goal;
@@ -940,6 +949,7 @@ export class MockBridge implements BridgeApi {
     };
     return {
       date,
+      recalculatedAt: this.recalculatedAt.get(date) ?? null,
       goalReport: date === toAppDateInput() ? {
         generated: toAppTimeInput() >= "17:00",
         completionRate: planned.length ? Math.round(done * 100 / planned.length) : null,

@@ -23,11 +23,16 @@ namespace Taskato.Services
         [PrimaryKey]
         public DateTime Day { get; set; }
         public string? Content { get; set; }
+        public DateTime? RecalculatedAt { get; set; }
     }
 
     public sealed record GoalItem(int TaskId, string Title, bool IsExtra, bool Carried);
     public sealed record DailyReport(bool Generated, List<GoalItem> Today, List<GoalItem> Tomorrow,
-        HashSet<int> CompletionIds);
+        HashSet<int> CompletionIds)
+    {
+        [System.Text.Json.Serialization.JsonIgnore]
+        public DateTime? RecalculatedAt { get; init; }
+    }
 
     public partial class DatabaseService
     {
@@ -88,11 +93,10 @@ namespace Taskato.Services
 
         private static void SaveReport(SQLiteConnection connection, DateTime day)
         {
-            connection.InsertOrReplace(new DailyReportRow
-            {
-                Day = day,
-                Content = JsonSerializer.Serialize(BuildReport(connection, day, true))
-            });
+            // 自动更新和零点归档保留上次手动统计时间。
+            connection.Execute(@"INSERT INTO DailyReports (Day, Content) VALUES (?, ?)
+                ON CONFLICT(Day) DO UPDATE SET Content = excluded.Content",
+                day, JsonSerializer.Serialize(BuildReport(connection, day, true)));
         }
 
         private static DailyReport BuildReport(SQLiteConnection connection, DateTime day, bool generated)
@@ -124,11 +128,47 @@ namespace Taskato.Services
         {
             await CheckDailyReportsAsync();
             var row = await _db.FindAsync<DailyReportRow>(day.Date);
-            if (row?.Content != null) return JsonSerializer.Deserialize<DailyReport>(row.Content);
+            if (row?.Content != null)
+                return JsonSerializer.Deserialize<DailyReport>(row.Content)! with { RecalculatedAt = row.RecalculatedAt };
             if (day.Date != _goalClock().Date) return null;
             DailyReport? preview = null;
             await _db.RunInTransactionAsync(connection => preview = BuildReport(connection, day.Date, false));
-            return preview;
+            return preview! with { RecalculatedAt = row?.RecalculatedAt };
+        }
+
+        internal async Task<DailyReport> RecalculateDailyReportAsync(DateTime day, IReadOnlyList<TaskCompletionRecord> records)
+        {
+            day = day.Date;
+            DailyReport? report = null;
+            await _db.RunInTransactionAsync(connection =>
+            {
+                var now = _goalClock();
+                if (day > now.Date)
+                    throw new BridgeRequestException("future_date", "不能重新统计未来日期的日报。");
+
+                var row = connection.Find<DailyReportRow>(day) ?? new DailyReportRow { Day = day };
+                if (day == now.Date)
+                {
+                    // 17 点前只更新预览。之后沿用当前顺延标记，晚间新加的额外目标仍在零点结算。
+                    var generated = AdvanceReports(connection, now);
+                    report = BuildReport(connection, day, generated);
+                }
+                else
+                {
+                    // 历史只修正本日报内的顺延清单，不回写任务目标或重建后续日期。
+                    var archived = row.Content == null ? null : JsonSerializer.Deserialize<DailyReport>(row.Content);
+                    var completed = records.Select(record => record.TaskId).ToHashSet();
+                    var tomorrow = archived?.Tomorrow
+                        .Where(goal => !goal.Carried || !completed.Contains(goal.TaskId)).ToList() ?? new();
+                    report = new DailyReport(true, archived?.Today ?? new(), tomorrow,
+                        records.Select(record => record.Id).ToHashSet());
+                }
+                row.Content = report.Generated ? JsonSerializer.Serialize(report) : null;
+                row.RecalculatedAt = AppTime.ToStorage(now);
+                connection.InsertOrReplace(row);
+                report = report with { RecalculatedAt = row.RecalculatedAt };
+            });
+            return report!;
         }
 
         public async Task<Dictionary<int, TaskGoal>> GetTaskGoalsAsync()

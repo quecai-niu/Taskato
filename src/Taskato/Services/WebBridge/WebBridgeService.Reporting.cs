@@ -1,3 +1,4 @@
+using System.Globalization;
 using System.IO;
 using System.Text;
 using System.Text.Json;
@@ -12,9 +13,14 @@ namespace Taskato.Services.WebBridge
     /// </summary>
     public sealed partial class WebBridgeService
     {
-        private async Task<object> GetSummaryAsync(JsonElement parameters)
+        private async Task<object> GetSummaryAsync(JsonElement parameters, bool recalculate = false)
         {
             var date = OptionalDate(parameters, "date") ?? AppTime.Today;
+            if (recalculate && !DateTime.TryParseExact(RequiredString(parameters, "date"), "yyyy-MM-dd",
+                    CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                throw new BridgeRequestException("invalid_date", "请选择有效的日报日期。");
+            if (recalculate && date > AppTime.Today)
+                throw new BridgeRequestException("future_date", "不能重新统计未来日期的日报。");
             var report = await _database.GetDailyReportAsync(date);
             var viewModel = new DailySummaryViewModel(_database, date);
             await viewModel.LoadSummaryAsync(date < AppTime.Today ? report?.CompletionIds : null);
@@ -27,9 +33,13 @@ namespace Taskato.Services.WebBridge
             var progressDurationMinutes = progressRecords.Sum(record => record.DurationMinutes);
             var taskDurationMinutes = viewModel.TotalDurationMinutes;
             var totalDurationMinutes = taskDurationMinutes + progressDurationMinutes;
+            if (recalculate)
+                report = await _database.RecalculateDailyReportAsync(date,
+                    viewModel.CompletionGroups.SelectMany(group => group.Records).ToList());
             return new
             {
                 date = date.ToString("yyyy-MM-dd"),
+                recalculatedAt = report?.RecalculatedAt,
                 goalReport = report == null ? null : BuildGoalReport(report, viewModel),
                 viewModel.SummaryLine,
                 viewModel.CompletedCount,
