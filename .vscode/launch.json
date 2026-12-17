@@ -1,0 +1,14 @@
+{
+    "version": "0.2.0",
+    "configurations": [
+        {
+            "name": "C#: 启动启动项目",
+            "type": "coreclr",
+            "request": "launch",
+            "preLaunchTask": "构建 Taskato",
+            "program": "${workspaceFolder}/src/Taskato/bin/Debug/net8.0-windows/Taskato.exe",
+            "cwd": "${workspaceFolder}/src/Taskato",
+            "console": "internalConsole"
+        }
+    ]
+}

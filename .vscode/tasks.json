@@ -1,0 +1,23 @@
+{
+    "version": "2.0.0",
+    "tasks": [
+        {
+            "label": "构建 Taskato.Web",
+            "type": "shell",
+            "command": "npm.cmd",
+            "args": ["run", "build"],
+            "options": {
+                "cwd": "${workspaceFolder}/src/Taskato.Web"
+            },
+            "problemMatcher": []
+        },
+        {
+            "label": "构建 Taskato",
+            "type": "process",
+            "command": "dotnet",
+            "args": ["build", "${workspaceFolder}/src/Taskato/Taskato.csproj", "-c", "Debug"],
+            "dependsOn": "构建 Taskato.Web",
+            "problemMatcher": "$msCompile"
+        }
+    ]
+}
