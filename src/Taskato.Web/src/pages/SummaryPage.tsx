@@ -32,6 +32,8 @@ import {
 } from "@phosphor-icons/react";
 import {
   bridge,
+  type GoalItem,
+  type GoalReport,
   type ProgressRecordDto,
   type SettingsDto,
   type SummaryResult,
@@ -230,6 +232,60 @@ function ProgressDeleteDialog({
   );
 }
 
+function GoalList({ title, items, completed = false }: {
+  title: string;
+  items: GoalItem[];
+  completed?: boolean;
+}) {
+  return (
+    <section className="goal-report-list">
+      <h4>{title}<span>{items.length}</span></h4>
+      {items.length === 0 ? <p>暂无</p> : (
+        <ul>
+          {items.map((item) => (
+            <li key={item.taskId}>
+              {completed || item.completed
+                ? <CheckCircle size={15} weight="fill" aria-label="已完成" />
+                : <span className="goal-pending" aria-label="未完成" />}
+              <span>{taskTitle(item.title)}</span>
+              {item.carried && <small>自动顺延</small>}
+            </li>
+          ))}
+        </ul>
+      )}
+    </section>
+  );
+}
+
+function DailyGoalReport({ report, date }: { report: GoalReport; date: string }) {
+  const status = date !== toLocalDateInput() ? "已归档"
+    : report.generated ? "17:00 已生成 · 零点归档" : "预览 · 17:00 自动生成";
+  return (
+    <section className="goal-report" aria-label="工作日报">
+      <header>
+        <h3>工作日报</h3>
+        <span>{status}</span>
+      </header>
+      {report.completionRate !== null && (
+        <div className="goal-report-rate">
+          <span>今日目标完成率</span>
+          <strong>{report.completionRate}%</strong>
+          <progress max={report.planned.length} value={report.completedCount} aria-label="今日目标完成进度" />
+          <span>{report.completedCount} / {report.planned.length}</span>
+        </div>
+      )}
+      <div className="goal-report-columns">
+        <div>
+          <GoalList title="今日目标" items={report.planned} />
+          <GoalList title="额外完成" items={report.extraCompleted} completed />
+          {report.extraPending.length > 0 && <GoalList title="额外未完成" items={report.extraPending} />}
+        </div>
+        <GoalList title="明日目标" items={report.tomorrow} />
+      </div>
+    </section>
+  );
+}
+
 export function SummaryPage({
   reportError,
   onOpenTask,
@@ -364,9 +420,9 @@ export function SummaryPage({
     <div className="full-page summary-page page-enter">
       <div className="page-heading-row">
         <div>
-          <span className="section-kicker">回顾仍然有效的成果</span>
+          <span className="section-kicker">目标与成果</span>
           <h2>每日总结</h2>
-          <p>取消完成只保留在历史中，不计入这里。</p>
+          <p>额外完成单独统计，未完成的目标自动顺延至明天。</p>
         </div>
         <div className="heading-actions">
           <button
@@ -397,6 +453,7 @@ export function SummaryPage({
       </div>
       <div className="summary-layout">
         <section className="summary-main">
+          {summary?.goalReport && <DailyGoalReport report={summary.goalReport} date={summary.date} />}
           <div className="summary-stats">
             <div>
               <span>有效完成</span>
@@ -406,7 +463,7 @@ export function SummaryPage({
             <div>
               <span>父级成果</span>
               <strong>{summary?.parentAchievementCount ?? 0}</strong>
-              <small>自动汇总达成</small>
+              <small>手动确认完成</small>
             </div>
             <div>
               <span>专注时长</span>
@@ -608,7 +665,7 @@ export function SummaryPage({
           </section>
           {summary && summary.groups.length === 0 && (
             <div className="history-empty">
-              这一天还没有有效完成；取消完成的内容仍可在历史记录中查看。
+              这一天还没有有效完成记录。
             </div>
           )}
         </section>
@@ -621,7 +678,7 @@ export function SummaryPage({
           <details className="summary-method">
             <summary>查看统计口径</summary>
             <p>
-              当前仍存在的任务必须保持完成状态且完成时间匹配；已删除任务保留完成快照；取消完成仅进入历史日志。专注时长与专注统计的有效总时长一致，包含番茄钟专注、休息和暂停区间，完成等待不计入；任务与推进耗时单独展示，不与专注时长相加。推进只在任务详情页手动记录。
+              完成率只计算原定目标。17:00 顺延未完成的目标，当晚完成后从明日目标移除。零点再检查晚间新增的额外目标，并保留当天成果。专注时长包含番茄钟专注、休息和暂停区间，完成等待不计入。任务与推进耗时单独展示，不与专注时长相加。
             </p>
           </details>
           {operationStatus && (

@@ -583,6 +583,55 @@ describe("独立业务页面", () => {
     expect(priorityBadges[0].getAttribute("title")).toBe("优先级：高");
   });
 
+  it("右键设置和取消目标，未来天数仅在聚焦后响应滚轮并支持输入与回车", async () => {
+    const reportError = vi.fn();
+    await renderAndFlush(<TaskPage reportError={reportError} requestedTaskId={3} />);
+    const row = () => [...host.querySelectorAll<HTMLElement>(".task-canvas .subtask-row")]
+      .find((item) => item.textContent?.includes("补充键盘快捷键"))!;
+    const choose = async (label: string) => {
+      await openContextMenu(row());
+      const button = [...host.querySelectorAll<HTMLButtonElement>(".task-goal-menu button")]
+        .find((item) => item.textContent === label)!;
+      await act(async () => button.click());
+    };
+    const request = vi.spyOn(bridge, "request");
+    await choose("今日额外目标");
+    expect(row().querySelector(".goal-extra")?.textContent).toBe("今日额外");
+    await choose("明日目标");
+    expect(row().querySelector(".goal-tomorrow")?.textContent).toBe("明日目标");
+    await openContextMenu(row());
+    const input = host.querySelector<HTMLInputElement>('[aria-label="未来目标天数"]')!;
+    const wheel = () => input.dispatchEvent(new WheelEvent("wheel", { deltaY: -100, cancelable: true }));
+    await act(async () => { wheel(); });
+    expect(input.value).toBe("2");
+    const before = host.querySelector(".goal-date-preview")?.textContent;
+    await act(async () => { input.focus(); input.click(); });
+    expect([input.selectionStart, input.selectionEnd]).toEqual([0, 1]);
+    await act(async () => { expect(wheel()).toBe(false); });
+    expect(input.value).toBe("3");
+    expect(host.querySelector(".goal-date-preview")?.textContent).not.toBe(before);
+    const enter = () => input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+    const type = async (value: string) => act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(input, value);
+      input.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await type("0");
+    await act(async () => { enter(); });
+    expect(input.getAttribute("aria-invalid")).toBe("true");
+    await type("12");
+    const expected = host.querySelector(".goal-date-preview")?.textContent;
+    await act(async () => { enter(); });
+    expect(request).toHaveBeenCalledWith("tasks.setGoal", { taskId: 5, days: 12 });
+    expect(row().querySelector(".goal-future")?.textContent).toBe(expected);
+    await openContextMenu(row());
+    await act(async () => { window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); });
+    expect(host.querySelector(".task-goal-menu")).toBeNull();
+    expect(row().querySelector(".goal-future")?.textContent).toBe(expected);
+    await choose("取消目标");
+    expect(row().querySelector(".task-goal-badge")).toBeNull();
+    expect(reportError).not.toHaveBeenCalled();
+  });
+
   it("任务树整行可以右击切换优先级且不会切换当前详情", async () => {
     await renderAndFlush(
       <TaskPage reportError={() => undefined} requestedTaskId={4} />,
@@ -1776,6 +1825,27 @@ describe("独立业务页面", () => {
     expect(host.textContent).toContain("备份与恢复");
     expect(host.textContent).toContain("数据与维护");
     expect(host.textContent).not.toContain("立即切换到旧版界面");
+  });
+
+  it("工作日报区分原计划、额外完成、额外未完成和自动顺延", async () => {
+    const original = bridge.request.bind(bridge);
+    const summary = await original<SummaryResult>("summary.get");
+    summary.goalReport = {
+      generated: true, completedCount: 1, completionRate: 50,
+      planned: [{ taskId: 1, title: "计划一", completed: true }, { taskId: 2, title: "计划二" }],
+      extraCompleted: [{ taskId: 3, title: "临时排查" }],
+      extraPending: [{ taskId: 4, title: "晚间新增" }],
+      tomorrow: [{ taskId: 2, title: "计划二", carried: true }],
+    };
+    vi.spyOn(bridge, "request").mockImplementation(<T,>(method: string, params?: Record<string, unknown>) =>
+      method === "summary.get" ? Promise.resolve(summary as T) : original<T>(method, params));
+    await renderAndFlush(<SummaryPage reportError={vi.fn()} onOpenTask={vi.fn()} />);
+    const report = host.querySelector(".goal-report")!;
+    expect(report.textContent).toContain("17:00 已生成");
+    expect(report.querySelector("progress")?.value).toBe(1);
+    expect(report.querySelector(".goal-report-rate")?.textContent).toContain("50%");
+    const groups = [...report.querySelectorAll(".goal-report-list")].map((item) => item.textContent);
+    expect(groups).toEqual(["今日目标2计划一计划二", "额外完成1临时排查", "额外未完成1晚间新增", "明日目标1计划二自动顺延"]);
   });
 
   it("每日总结任务显示所属路径和固定的四档优先级", async () => {

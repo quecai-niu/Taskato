@@ -4,12 +4,14 @@ import {
   formatAppDateTime,
   formatAppDateTimeToMinute,
   formatAppTime,
+  shiftCalendarDate,
   toAppTimeInput,
 } from "../time";
 import { taskDetails, taskTitle } from "../taskText";
 import {
   useCallback,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -238,8 +240,6 @@ const INSPECTOR_PANE_MIN = 250;
 const INSPECTOR_PANE_MAX = 560;
 const CANVAS_PANE_MIN = 360;
 const RESIZER_WIDTH = 24;
-const PRIORITY_CONTEXT_MENU_WIDTH = 176;
-const PRIORITY_CONTEXT_MENU_HEIGHT = 232;
 const CONTEXT_MENU_VIEWPORT_GAP = 8;
 
 function storedPaneWidth(key: string, fallback: number): number {
@@ -330,12 +330,104 @@ function PrioritySelector({
   );
 }
 
+function goalDateText(date: string) {
+  const [year, month, day] = date.split("-");
+  const prefix = year === toLocalDateInput().slice(0, 4) ? "" : `${year}/`;
+  const weekday = new Date(date).toLocaleDateString("zh-CN", { weekday: "short", timeZone: "UTC" });
+  return `${prefix}${Number(month)}/${Number(day)} ${weekday}`;
+}
+
+function GoalBadge({ task }: { task: TaskDto }) {
+  if (!task.goal || task.isCompleted) return null;
+  const { date, isExtra, carried } = task.goal;
+  const today = toLocalDateInput();
+  const kind = date === today ? (isExtra ? "extra" : "today")
+    : date === shiftCalendarDate(today, 1) ? "tomorrow" : "future";
+  const label = kind === "future" ? goalDateText(date)
+    : { extra: "今日额外", today: "今日目标", tomorrow: "明日目标" }[kind];
+  return (
+    <span className={`task-goal-badge goal-${kind}`} title={`${date}${carried ? " · 自动顺延" : ""}`}>
+      <CalendarBlank size={12} />{label}
+    </span>
+  );
+}
+
+function GoalMenu({ task, onSet }: { task: TaskDto; onSet(days: number | null): void }) {
+  const today = toLocalDateInput();
+  const daysUntil = (date: string) => (Date.parse(date) - Date.parse(today)) / 86_400_000;
+  const existing = task.goal ? daysUntil(task.goal.date) : null;
+  const [value, setValue] = useState(String(existing && existing > 1 ? existing : 2));
+  const input = useRef<HTMLInputElement>(null);
+  const days = Number(value);
+  const max = daysUntil("9999-12-31");
+  const valid = /^\d+$/.test(value) && days >= 1 && days <= max;
+
+  useEffect(() => {
+    const field = input.current!;
+    const adjust = (event: WheelEvent) => {
+      if (document.activeElement !== field || !event.deltaY) return;
+      event.preventDefault();
+      setValue((current) => String(clamp((Number(current) || 0) - Math.sign(event.deltaY), 1, max)));
+    };
+    field.addEventListener("wheel", adjust, { passive: false });
+    return () => field.removeEventListener("wheel", adjust);
+  }, [max]);
+
+  return (
+    <div className="task-goal-menu">
+      <span className="priority-context-menu-title">目标设置</span>
+      {["今日额外目标", "明日目标"].map((label, index) => {
+        const checked = index === 0 ? !!task.goal?.isExtra : existing === 1;
+        return (
+          <button key={label} type="button" role="menuitemradio" aria-checked={checked}
+            className="priority-context-option" onClick={() => onSet(index)}>
+            {label}{checked && <Check size={14} weight="bold" />}
+          </button>
+        );
+      })}
+      <div className="goal-days-row">
+        <label>
+          未来
+          <input ref={input} type="text" inputMode="numeric" aria-label="未来目标天数"
+            title="点击后滚动或输入天数，按回车确认" aria-invalid={!valid}
+            value={value} onChange={(event) => setValue(event.target.value)}
+            onFocus={(event) => event.currentTarget.select()}
+            onClick={(event) => event.currentTarget.select()}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") return;
+              event.stopPropagation();
+              if (event.key === "Enter" && valid) onSet(days);
+              if (event.key === "ArrowUp" || event.key === "ArrowDown") {
+                event.preventDefault();
+                setValue(String(clamp((days || 0) + (event.key === "ArrowUp" ? 1 : -1), 1, max)));
+              }
+            }}
+          />
+          天
+        </label>
+        <button type="button" role="menuitem" disabled={!valid} onClick={() => onSet(days)}>
+          确定
+        </button>
+      </div>
+      <small aria-live="polite" className="goal-date-preview">
+        {valid ? goalDateText(shiftCalendarDate(today, days)) : "请输入有效的正整数天数"}
+      </small>
+      {task.goal && (
+        <button type="button" role="menuitem" className="priority-context-option" onClick={() => onSet(null)}>
+          取消目标
+        </button>
+      )}
+    </div>
+  );
+}
+
 function PriorityContextMenu({
   task,
   left,
   top,
   disabled,
   onChange,
+  onSetGoal,
   onDelete,
   onClose,
   isFocusTarget,
@@ -346,12 +438,20 @@ function PriorityContextMenu({
   top: number;
   disabled: boolean;
   onChange(priority: number): void;
+  onSetGoal(days: number | null): void;
   onDelete(): void;
   onClose(): void;
   isFocusTarget: boolean;
   onToggleFocusTarget?: () => void;
 }) {
   const menuRef = useRef<HTMLDivElement>(null);
+
+  useLayoutEffect(() => {
+    const menu = menuRef.current!;
+    const gap = CONTEXT_MENU_VIEWPORT_GAP;
+    menu.style.left = `${clamp(left, gap, window.innerWidth - menu.offsetWidth - gap)}px`;
+    menu.style.top = `${clamp(top, gap, window.innerHeight - menu.offsetHeight - gap)}px`;
+  }, [left, top, task]);
 
   useEffect(() => {
     const closeOnOutsideClick = (event: globalThis.MouseEvent) => {
@@ -365,7 +465,7 @@ function PriorityContextMenu({
     };
     const focusTimer = window.setTimeout(() => {
       menuRef.current
-        ?.querySelector<HTMLButtonElement>('[aria-checked="true"]')
+        ?.querySelector<HTMLButtonElement>('.priority-context-option[aria-label][aria-checked="true"]')
         ?.focus();
     });
     window.addEventListener("mousedown", closeOnOutsideClick);
@@ -422,6 +522,7 @@ function PriorityContextMenu({
           {isFocusTarget && <Check size={14} weight="bold" />}
         </button>
       )}
+      {!task.isCompleted && <GoalMenu task={task} onSet={onSetGoal} />}
       <span className="priority-context-menu-title" role="presentation">
         切换优先级
       </span>
@@ -591,7 +692,12 @@ function TaskTreeRow({
           onClick={() => onSelect(task.id)}
           onDoubleClick={() => task.parentId != null && onEditContent(task.id)}
         >
-          {taskTitle(task.title)}
+          {task.goal ? (
+            <>
+              <span className="tree-goal-title">{taskTitle(task.title)}</span>
+              <GoalBadge task={task} />
+            </>
+          ) : taskTitle(task.title)}
         </button>
         <span className="tree-task-badges">
           {task.hasImages && <TaskImageButton taskId={task.id} />}
@@ -1798,21 +1904,7 @@ export function TaskPage({
     clientX: number,
     clientY: number,
   ) => {
-    const left = clamp(
-      clientX,
-      CONTEXT_MENU_VIEWPORT_GAP,
-      window.innerWidth -
-        PRIORITY_CONTEXT_MENU_WIDTH -
-        CONTEXT_MENU_VIEWPORT_GAP,
-    );
-    const top = clamp(
-      clientY,
-      CONTEXT_MENU_VIEWPORT_GAP,
-      window.innerHeight -
-        (PRIORITY_CONTEXT_MENU_HEIGHT + (task.parentId === selectedId ? 40 : 0)) -
-        CONTEXT_MENU_VIEWPORT_GAP,
-    );
-    setPriorityContextMenu({ task, left, top });
+    setPriorityContextMenu({ task, left: clientX, top: clientY });
   };
   const closePriorityContextMenu = useCallback(
     () => setPriorityContextMenu(null),
@@ -2380,6 +2472,7 @@ export function TaskPage({
           {details && <p className="subtask-details">{details}</p>}
         </div>
         <span className="subtask-row-badges">
+          <GoalBadge task={item} />
           {item.hasImages && <TaskImageButton taskId={item.id} />}
           {item.priority > 0 && (
             <span
@@ -2893,6 +2986,7 @@ export function TaskPage({
                   </div>
                 </div>
                 <div className="meta-strip">
+                  <GoalBadge task={selected} />
                   <PrioritySelector
                     className="detail-priority-selector"
                     label="任务优先级"
@@ -3338,6 +3432,7 @@ export function TaskPage({
       )}
       {priorityContextMenu && (
         <PriorityContextMenu
+          key={priorityContextMenu.task.id}
           task={priorityContextMenu.task}
           left={priorityContextMenu.left}
           top={priorityContextMenu.top}
@@ -3363,6 +3458,13 @@ export function TaskPage({
               : undefined
           }
           onClose={closePriorityContextMenu}
+          onSetGoal={(days) => {
+            const { id: taskId, goal } = priorityContextMenu.task;
+            closePriorityContextMenu();
+            if (days !== null && goal?.date === shiftCalendarDate(toLocalDateInput(), days) &&
+                (days !== 0 || goal.isExtra)) return;
+            void bridge.request("tasks.setGoal", { taskId, days }).catch(reportError);
+          }}
           onChange={(priority) => {
             const task = priorityContextMenu.task;
             closePriorityContextMenu();
