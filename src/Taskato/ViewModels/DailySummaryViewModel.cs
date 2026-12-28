@@ -105,7 +105,12 @@ namespace Taskato.ViewModels
                 if (CurrentDate < AppTime.Today)
                     CurrentDate = CurrentDate.AddDays(1);
             });
-            CopyCommand = new RelayCommand(_ => System.Windows.Clipboard.SetText(BuildSummaryText()));
+            CopyCommand = new RelayCommand(async _ =>
+            {
+                if (!await TextClipboard.TryCopyAsync(BuildSummaryText()))
+                    MessageBox.Show(GetOwnerWindow(), TextClipboard.BusyMessage, "复制总结",
+                        MessageBoxButton.OK, MessageBoxImage.Warning);
+            });
             ExportCommand = new RelayCommand(_ => ExportSummary());
             BackfillTaskCommand = new RelayCommand(async _ => await BackfillTaskAsync());
         }

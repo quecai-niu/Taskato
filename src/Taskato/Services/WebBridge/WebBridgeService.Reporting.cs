@@ -131,7 +131,8 @@ namespace Taskato.Services.WebBridge
         private async Task<object> CopySummaryAsync(JsonElement parameters)
         {
             var text = await BuildSummaryTextAsync(OptionalDate(parameters, "date") ?? AppTime.Today);
-            System.Windows.Clipboard.SetText(text);
+            if (!await TextClipboard.TryCopyAsync(text))
+                throw new BridgeRequestException("clipboard_busy", TextClipboard.BusyMessage);
             return new { copied = true };
         }
 

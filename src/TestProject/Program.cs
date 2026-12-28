@@ -4,6 +4,7 @@ using System.IO;
 using System.Linq;
 using System.Net;
 using System.Net.Http;
+using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Threading;
 using System.Threading.Tasks;
@@ -58,6 +59,7 @@ internal static partial class Program
         RunWindowPlacementTests();
         RunWindowStatePersistenceTests();
         RunFeishuResponseTests();
+        await RunSummaryClipboardTestsAsync();
 
         var testDirectory = Path.Combine(Path.GetTempPath(), "TaskatoTests");
         Directory.CreateDirectory(testDirectory);
@@ -1484,6 +1486,44 @@ internal static partial class Program
         finally
         {
             if (File.Exists(settingsPath)) File.Delete(settingsPath);
+        }
+    }
+
+    private static async Task RunSummaryClipboardTestsAsync()
+    {
+        const string text = "每日总结\r\n[今日推进]\r\n- 任务一";
+        static COMException Busy() => new("OpenClipboard Failed", unchecked((int)0x800401D0));
+        var writes = 0;
+        var flushes = 0;
+        var copied = await TextClipboard.TryCopyAsync(text, value =>
+        {
+            Assert(value == text, "重试时必须保留原始总结内容。");
+            if (++writes == 1) throw Busy();
+        }, () =>
+        {
+            if (++flushes < 3) throw Busy();
+        });
+        Assert(copied && writes == 2 && flushes == 3,
+            "剪贴板短暂占用应自动重试，刷新失败不应重新写入文本。");
+
+        writes = flushes = 0;
+        copied = await TextClipboard.TryCopyAsync(text, _ => writes++, () =>
+        {
+            flushes++;
+            throw Busy();
+        });
+        Assert(!copied && writes == 1 && flushes == 5,
+            "剪贴板持续被占用应停止重试，不能误报复制成功。");
+
+        var unexpected = new COMException("其他错误", unchecked((int)0x80004005));
+        try
+        {
+            await TextClipboard.TryCopyAsync(text, _ => throw unexpected, () => flushes++);
+            throw new InvalidOperationException("不能吞掉其他剪贴板错误。");
+        }
+        catch (COMException exception) when (exception == unexpected)
+        {
+            Assert(flushes == 5, "文本写入失败后不得刷新剪贴板。");
         }
     }
 
