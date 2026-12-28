@@ -124,48 +124,31 @@ export function SettingsPage({ reportError }: { reportError(error: unknown): voi
         reportError(error);
       });
   };
-  const saveShowMainWindowPreference = (value: boolean) => {
+  const saveNotificationPreference = (
+    field: "showMainWindowOnTimerNotification" | "showTimerNotificationFullScreen",
+    value: boolean,
+  ) => {
     const hasOtherUnsavedChanges = savedSettings
       ? Object.keys(settings).some((key) => {
           const settingKey = key as keyof SettingsDto;
           return (
-            settingKey !== "showMainWindowOnTimerNotification" &&
+            settingKey !== field &&
             settings[settingKey] !== savedSettings[settingKey]
           );
         })
       : false;
-    setSettings({ ...settings, showMainWindowOnTimerNotification: value });
+    setSettings({ ...settings, [field]: value });
     setSaveStatus(hasOtherUnsavedChanges ? "dirty" : "saving");
-    // 强提示属于即时偏好，点击开关即写入配置，不能依赖用户再次点击页面顶部的保存按钮。
+    // 两个提醒开关分别即时保存，保留页面中尚未提交的其他设置。
     void bridge
-      .request<SettingsDto>("settings.save", {
-        showMainWindowOnTimerNotification: value,
-      })
+      .request<SettingsDto>("settings.save", { [field]: value })
       .then((result) => {
-        setSettings(
-          (current) =>
-            current && {
-              ...current,
-              showMainWindowOnTimerNotification:
-                result.showMainWindowOnTimerNotification,
-            },
-        );
-        setSavedSettings(
-          (current) =>
-            current && {
-              ...current,
-              showMainWindowOnTimerNotification:
-                result.showMainWindowOnTimerNotification,
-            },
-        );
+        setSettings((current) => current && { ...current, [field]: result[field] });
+        setSavedSettings((current) => current && { ...current, [field]: result[field] });
         setSaveStatus(hasOtherUnsavedChanges ? "dirty" : "saved");
       })
       .catch((error) => {
-        setSettings((current) =>
-          current
-            ? { ...current, showMainWindowOnTimerNotification: !value }
-            : current,
-        );
+        setSettings((current) => current && { ...current, [field]: settings[field] });
         setSaveStatus("error");
         reportError(error);
       });
@@ -317,7 +300,8 @@ export function SettingsPage({ reportError }: { reportError(error: unknown): voi
             <div className="setting-row"><div><strong>开机自动启动</strong><span>登录 Windows 后启动 Taskato</span></div><Toggle label="开机自动启动" value={settings.autoStartEnabled} onChange={(v) => patch("autoStartEnabled", v)} /></div>
             <div className="setting-row"><div><strong>自动开始下一轮</strong></div><Toggle label="自动开始下一轮" value={settings.autoStartNextPomodoro} onChange={(v) => patch("autoStartNextPomodoro", v)} /></div>
             <div className="setting-row"><div><strong>Toast 显示计时</strong></div><Toggle label="Toast 显示计时" value={settings.enableToastTimer} onChange={(v) => patch("enableToastTimer", v)} /></div>
-            <div className="setting-row"><div><strong>提示时打开软件界面</strong><span>专注结束或休息结束时恢复并激活主界面；修改后立即保存</span></div><Toggle label="提示时打开软件界面" value={settings.showMainWindowOnTimerNotification} onChange={saveShowMainWindowPreference} /></div>
+            <div className="setting-row"><div><strong>番茄钟全屏提醒</strong><span>专注或休息结束时默认在屏幕角落弹窗。开启后在主屏全屏显示，修改后立即保存。</span></div><Toggle label="番茄钟全屏提醒" value={settings.showTimerNotificationFullScreen} onChange={(v) => saveNotificationPreference("showTimerNotificationFullScreen", v)} /></div>
+            <div className="setting-row"><div><strong>提示时打开软件界面</strong><span>专注结束或休息结束时恢复并激活主界面；修改后立即保存</span></div><Toggle label="提示时打开软件界面" value={settings.showMainWindowOnTimerNotification} onChange={(v) => saveNotificationPreference("showMainWindowOnTimerNotification", v)} /></div>
             <div className="setting-row"><div><strong>Toast 操作延迟（秒）</strong><span>0–5 秒，每次调整 0.5 秒</span></div><div className="stepper"><button onClick={() => patch("toastActionDelaySeconds", Math.max(0, settings.toastActionDelaySeconds - .5))}>−</button><span>{settings.toastActionDelaySeconds.toFixed(1)}</span><button onClick={() => patch("toastActionDelaySeconds", Math.min(5, settings.toastActionDelaySeconds + .5))}>＋</button></div></div>
             <div className="setting-row"><div><strong>多组番茄钟</strong><span>允许添加附加计时器</span></div><Toggle label="多组番茄钟" value={settings.enableMultiplePomodoros} onChange={(v) => patch("enableMultiplePomodoros", v)} /></div>
           </section>

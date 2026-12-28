@@ -3,7 +3,7 @@ using System.Windows;
 namespace Taskato.Views
 {
     /// <summary>
-    /// 番茄钟完成弹窗 — 在屏幕四角轮换置顶显示
+    /// 番茄钟完成提醒，默认在屏幕四角轮换显示，可选全屏。
     /// 
     /// 两种使用场景：
     /// 1. 工作完成：显示"休息一下"和"继续工作"按钮
@@ -39,6 +39,7 @@ namespace Taskato.Views
         /// <summary>"继续工作"按钮的回调委托</summary>
         private readonly Action? _onContinue;
         private readonly Action? _onMinimize;
+        private readonly bool _fullScreen;
 
         /// <summary>弹窗计时器</summary>
         private System.Windows.Threading.DispatcherTimer? _elapsedTimer;
@@ -76,12 +77,15 @@ namespace Taskato.Views
         /// <param name="actionDelaySeconds">操作按钮延迟启用秒数</param>
         /// <param name="soundChoice">提示音方案(0=无声,1=Notify,2=Ding,3=Background,4=Chimes,5=Custom)</param>
         /// <param name="customSoundPath">自定义音效路径</param>
+        /// <param name="fullScreen">是否全屏显示提醒</param>
         public ToastWindow(string title, string subtitle,
             Action? onRest, Action? onContinue, bool showTimer = false, bool isRestComplete = false,
             double actionDelaySeconds = 1.5, int soundChoice = 3, string customSoundPath = "",
-            int initialElapsedSeconds = 0, Action? onMinimize = null)
+            int initialElapsedSeconds = 0, Action? onMinimize = null, bool fullScreen = false)
         {
             InitializeComponent();
+            _fullScreen = fullScreen;
+            if (fullScreen) ConfigureFullScreen();
 
             // 设置弹窗文字内容
             TitleText.Text = title;
@@ -187,10 +191,31 @@ namespace Taskato.Views
             }
         }
 
-        /// <summary>
-        /// 窗体加载完成后 → 按顺序轮换到屏幕四角
-        /// </summary>
+        private void ConfigureFullScreen()
+        {
+            // 保留原提醒的操作区和最小化按钮，按主屏完整尺寸显示，不改变主窗口状态。
+            ToastCard.Width = Width - ToastCard.Margin.Left - ToastCard.Margin.Right;
+            ToastCard.HorizontalAlignment = HorizontalAlignment.Center;
+            ToastCard.VerticalAlignment = VerticalAlignment.Center;
+            var scale = Math.Min(1.5, Math.Min(SystemParameters.PrimaryScreenWidth / (Width + 48),
+                SystemParameters.PrimaryScreenHeight / 420));
+            ToastCard.LayoutTransform = new System.Windows.Media.ScaleTransform(scale, scale);
+            SetResourceReference(BackgroundProperty, "WindowBackgroundBrush");
+            SizeToContent = SizeToContent.Manual;
+            ResizeMode = ResizeMode.CanMinimize;
+            Left = 0;
+            Top = 0;
+            SetResourceReference(WidthProperty, SystemParameters.PrimaryScreenWidthKey);
+            SetResourceReference(HeightProperty, SystemParameters.PrimaryScreenHeightKey);
+        }
+
         private void Window_Loaded(object sender, RoutedEventArgs e)
+        {
+            if (!_fullScreen) PositionInCorner();
+            StartActionDelay();
+        }
+
+        private void PositionInCorner()
         {
             // 获取工作区大小（排除任务栏）
             var workArea = SystemParameters.WorkArea;
@@ -216,8 +241,6 @@ namespace Taskato.Views
                     Top = workArea.Bottom - ActualHeight - ScreenMargin;
                     break;
             }
-
-            StartActionDelay();
         }
 
         private static ToastPlacement GetNextPlacement()

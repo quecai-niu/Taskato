@@ -17,7 +17,7 @@
     -->
 
     <!-- 弹窗主体 — 熔金流动边框 + 闪卡扫光 -->
-    <Grid Margin="4">
+    <Grid x:Name="ToastCard" Margin="4">
         <Border CornerRadius="22"
                 BorderThickness="3"
                 SnapsToDevicePixels="True">

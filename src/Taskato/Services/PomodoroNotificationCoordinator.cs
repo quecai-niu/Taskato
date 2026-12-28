@@ -110,6 +110,7 @@ namespace Taskato.Services
                 soundChoice: _viewModel.NotificationSoundChoice,
                 customSoundPath: _viewModel.CustomSoundPath,
                 initialElapsedSeconds: elapsedSeconds,
+                fullScreen: _viewModel.ShowTimerNotificationFullScreen,
                 onMinimize: () => timer.RecordTimelineEvent("choice", "选择：收起休息提醒", "提醒已最小化，继续等待选择"));
             toast.Show();
             timer.RecordTimelineEvent("reminder", "提示：该休息了",
@@ -135,6 +136,7 @@ namespace Taskato.Services
                 soundChoice: _viewModel.NotificationSoundChoice,
                 customSoundPath: _viewModel.CustomSoundPath,
                 initialElapsedSeconds: elapsedSeconds,
+                fullScreen: _viewModel.ShowTimerNotificationFullScreen,
                 onMinimize: () => timer.RecordTimelineEvent("choice", "选择：收起工作提醒", "提醒已最小化，继续等待选择")).Show();
             timer.RecordTimelineEvent("reminder", "提示：开始工作",
                 timer.IsRecoveredCompletion ? "重新打开软件后恢复提醒" : "休息已结束，请开始新一轮专注");

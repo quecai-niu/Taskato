@@ -1759,6 +1759,40 @@ describe("独立业务页面", () => {
     });
   });
 
+  it("全屏提醒默认关闭，独立即时保存并保留未提交的编辑", async () => {
+    const request = vi.spyOn(bridge, "request");
+    const errors = vi.fn();
+    const reminder = () => host.querySelector<HTMLButtonElement>('[aria-label="番茄钟全屏提醒"]')!;
+    const timer = () => host.querySelector<HTMLButtonElement>('[aria-label="Toast 显示计时"]')!;
+    await renderAndFlush(<SettingsPage key="first" reportError={errors} />);
+    expect(reminder().getAttribute("aria-pressed")).toBe("false");
+    await act(async () => timer().click());
+    await act(async () => reminder().click());
+    expect(request).toHaveBeenCalledWith("settings.save", { showTimerNotificationFullScreen: true });
+    expect(host.querySelector('[aria-label="提示时打开软件界面"]')?.getAttribute("aria-pressed")).toBe("false");
+    expect(timer().getAttribute("aria-pressed")).toBe("false");
+    expect(host.textContent).toContain("有未保存更改");
+
+    await renderAndFlush(<SettingsPage key="reopened" reportError={errors} />);
+    expect(reminder().getAttribute("aria-pressed")).toBe("true");
+    expect(timer().getAttribute("aria-pressed")).toBe("true");
+    await act(async () => reminder().click());
+    expect(request).toHaveBeenCalledWith("settings.save", { showTimerNotificationFullScreen: false });
+    expect(errors).not.toHaveBeenCalled();
+  });
+
+  it("全屏提醒保存失败时恢复原开关并提示错误", async () => {
+    const errors = vi.fn();
+    await renderAndFlush(<SettingsPage reportError={errors} />);
+    const reminder = host.querySelector<HTMLButtonElement>('[aria-label="番茄钟全屏提醒"]')!;
+    const error = new Error("设置无法写入本地文件");
+    vi.spyOn(bridge, "request").mockRejectedValueOnce(error);
+    await act(async () => reminder.click());
+    expect(reminder.getAttribute("aria-pressed")).toBe("false");
+    expect(host.textContent).toContain("保存失败");
+    expect(errors).toHaveBeenCalledWith(error);
+  });
+
   it("软件时区默认 UTC+8，保存后重新打开设置仍保留选择", async () => {
     const errors = vi.fn();
     await renderAndFlush(<SettingsPage key="first" reportError={errors} />);
