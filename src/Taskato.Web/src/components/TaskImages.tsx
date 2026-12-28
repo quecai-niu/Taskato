@@ -170,11 +170,16 @@ export function clipboardImages(event: ClipboardEvent): File[] {
 export function DraftImages({ images, disabled, onRemove }: {
   images: PreparedTaskImage[]; disabled: boolean; onRemove(index: number): void;
 }) {
+  const [previewIndex, setPreviewIndex] = useState<number | null>(null);
   return <div className="task-images-grid">
     {images.map((image, index) => <article className="task-image-card" key={index}>
-      <img className="task-draft-thumbnail" src={`data:image/png;base64,${image.thumbnail}`} alt={image.fileName} />
+      <button type="button" className="task-image-thumbnail task-draft-thumbnail" disabled={disabled}
+        aria-label={`查看大图：${image.fileName}`} onClick={() => setPreviewIndex(index)}>
+        <img src={`data:image/png;base64,${image.thumbnail}`} alt={image.fileName} />
+      </button>
       <button type="button" className="secondary-button" disabled={disabled} onClick={() => onRemove(index)} aria-label={`移除待保存图片：${image.fileName}`}>移除</button>
     </article>)}
+    {previewIndex !== null && <TaskImageViewer draft={{ images, index: previewIndex }} onClose={() => setPreviewIndex(null)} />}
   </div>;
 }
 
@@ -189,25 +194,30 @@ export function TaskImageButton({ taskId }: { taskId: number }) {
   </>;
 }
 
-function TaskImageViewer({ taskId, initialImageId, onClose }: {
-  taskId: number; initialImageId?: number; onClose(): void;
-}) {
+type ImageViewerProps = { onClose(): void } & (
+  | { taskId: number; initialImageId?: number; draft?: never }
+  | { draft: { images: PreparedTaskImage[]; index: number }; taskId?: never; initialImageId?: never }
+);
+
+function TaskImageViewer({ taskId, initialImageId, draft, onClose }: ImageViewerProps) {
   const dialog = useRef<HTMLDialogElement>(null);
-  const [images, setImages] = useState<TaskImageDto[]>([]);
-  const [index, setIndex] = useState(0);
+  const [savedImages, setSavedImages] = useState<TaskImageDto[]>([]);
+  const images = draft?.images ?? savedImages;
+  const [index, setIndex] = useState(draft?.index ?? 0);
   const [url, setUrl] = useState("");
   const [error, setError] = useState("");
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(!draft);
   const [copying, setCopying] = useState(false);
   const [copied, setCopied] = useState(false);
   const [copyError, setCopyError] = useState("");
   const copyingRef = useRef(false);
   useEffect(() => {
     dialog.current!.showModal();
+    if (taskId === undefined) return;
     let active = true;
     bridge.request<TaskImageDto[]>("tasks.images.list", { taskId }).then((result) => {
       if (!active) return;
-      setImages(result);
+      setSavedImages(result);
       setIndex(Math.max(0, result.findIndex((image) => image.id === initialImageId)));
       setLoading(false);
     }).catch((reason: Error) => {
@@ -218,18 +228,23 @@ function TaskImageViewer({ taskId, initialImageId, onClose }: {
     });
     return () => { active = false; };
   }, [taskId, initialImageId]);
+  const image = images[index];
   useEffect(() => {
-    if (!images.length) return;
-    let active = true;
-    setUrl("");
+    if (!image) return;
     setError("");
     setCopied(false);
     setCopyError("");
-    bridge.request<{ url: string }>("tasks.images.get", { taskId, imageId: images[index].id })
+    if ("data" in image) {
+      setUrl(`data:${image.contentType};base64,${image.data}`);
+      return;
+    }
+    let active = true;
+    setUrl("");
+    bridge.request<{ url: string }>("tasks.images.get", { taskId, imageId: image.id })
       .then((result) => { if (active) setUrl(result.url); })
       .catch((reason: Error) => { if (active) setError(reason.message); });
     return () => { active = false; };
-  }, [taskId, images, index]);
+  }, [taskId, image]);
 
   async function copyImage() {
     if (!url || copyingRef.current) return;
@@ -279,7 +294,6 @@ function TaskImageViewer({ taskId, initialImageId, onClose }: {
     return () => document.removeEventListener("keydown", handleCopy, true);
   }, [url]);
 
-  const image = images[index];
   return <dialog ref={dialog} className="task-image-dialog" aria-label="任务图片预览"
     onPointerDown={(event) => event.stopPropagation()}
     onContextMenu={(event) => event.stopPropagation()}

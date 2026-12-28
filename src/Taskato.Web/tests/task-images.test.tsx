@@ -1,7 +1,7 @@
 import { act } from "react";
 import { createRoot, type Root } from "react-dom/client";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { TaskImageButton } from "../src/components/TaskImages";
+import { DraftImages, TaskImageButton } from "../src/components/TaskImages";
 import { bridge } from "../src/bridge";
 
 describe("任务图片复制", () => {
@@ -63,6 +63,35 @@ describe("任务图片复制", () => {
     await act(async () => root.render(<TaskImageButton taskId={7} />));
     await act(async () => host.querySelector<HTMLButtonElement>(".task-image-indicator")!.click());
   }
+
+  it("待保存图片从点击的原图开始预览，翻页、复制和关闭都不会提交任务或写入附件", async () => {
+    const images = [
+      { fileName: "截图.png", contentType: "image/png", data: "original-1", thumbnail: "thumb-1" },
+      { fileName: "照片.webp", contentType: "image/webp", data: "original-2", thumbnail: "thumb-2" },
+    ];
+    const remove = vi.fn();
+    const submit = vi.fn();
+    await act(async () => root.render(
+      <form onSubmit={(event) => { event.preventDefault(); submit(); }}>
+        <DraftImages images={images} disabled={false} onRemove={remove} />
+      </form>,
+    ));
+    const thumbnails = host.querySelectorAll<HTMLButtonElement>(".task-image-thumbnail");
+    await act(async () => thumbnails[1].click());
+    expect(host.querySelector("dialog img")?.getAttribute("src")).toBe("data:image/webp;base64,original-2");
+    expect(host.querySelector("dialog")?.textContent).toContain("2 / 2");
+    await act(async () => button("← 上一张").click());
+    await act(async () => button("复制图片").click());
+    expect(drawImage.mock.calls[0][0].src).toBe("data:image/png;base64,original-1");
+    await act(async () => button("关闭").click());
+    expect(host.querySelector("dialog")).toBeNull();
+    expect(host.querySelectorAll(".task-image-thumbnail")).toHaveLength(2);
+    expect(remove).not.toHaveBeenCalled();
+    expect(submit).not.toHaveBeenCalled();
+    expect(bridge.request).not.toHaveBeenCalled();
+    await act(async () => button("移除").click());
+    expect(remove).toHaveBeenCalledWith(0);
+  });
 
   it("复制原图尺寸的 PNG，写入剪贴板成功后才提示成功", async () => {
     let finish!: () => void;
