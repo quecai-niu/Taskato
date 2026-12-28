@@ -296,9 +296,14 @@ export function SummaryPage({
   const [date, setDate] = useState(toLocalDateInput());
   const [summary, setSummary] = useState<SummaryResult | null>(null);
   const [backfill, setBackfill] = useState(false);
-  const [operationStatus, setOperationStatus] = useState("");
+  const [operation, setOperation] = useState<{
+    method: "summary.copy" | "summary.export";
+    status: "pending" | "done" | "failed";
+    message: string;
+  } | null>(null);
   const [recalculation, setRecalculation] = useState<"idle" | "pending" | "done" | "failed">("idle");
   const recalculating = recalculation === "pending";
+  const busy = recalculating || operation?.status === "pending";
   const recalculateDialog = useRef<HTMLDialogElement>(null);
   const summaryVersion = useRef(0);
   const [taskOptions, setTaskOptions] = useState<TaskDto[]>([]);
@@ -403,15 +408,15 @@ export function SummaryPage({
       setSelectedProgressIds(new Set());
       setPendingProgressDelete(null);
       setRecalculation("idle");
-      setOperationStatus("");
+      setOperation(null);
       setSummary(null);
       setDate(value);
     }
   };
   const recalculate = async () => {
-    if (recalculating) return;
+    if (busy) return;
     setRecalculation("pending");
-    setOperationStatus("");
+    setOperation(null);
     try {
       const result = await bridge.request<SummaryResult>("summary.recalculate", { date });
       // 忽略重算前发出、但更晚才返回的自动刷新。
@@ -427,17 +432,18 @@ export function SummaryPage({
     method: "summary.copy" | "summary.export",
     successMessage: string,
   ) => {
+    setOperation({ method, status: "pending", message: "处理中…" });
     try {
-      setOperationStatus("处理中…");
       const result = await bridge.request<{ copied?: boolean; exported?: boolean }>(
         method,
         { date },
       );
-      if (result.copied || result.exported) setOperationStatus(successMessage);
-      else setOperationStatus("已取消");
+      const succeeded = method === "summary.copy" ? result.copied : result.exported;
+      setOperation({ method, status: "done", message: succeeded ? successMessage : "已取消" });
     } catch (error) {
-      setOperationStatus("操作失败");
-      reportError(error);
+      const message = method === "summary.copy" && error instanceof Error ? error.message : "操作失败";
+      setOperation({ method, status: "failed", message });
+      if (method === "summary.export") reportError(error);
     }
   };
   return (
@@ -452,7 +458,7 @@ export function SummaryPage({
           <div className="heading-actions">
             <button
               className="secondary-button"
-              disabled={recalculating}
+              disabled={busy}
               onClick={() => {
                 if (date === toLocalDateInput()) void recalculate();
                 else recalculateDialog.current?.showModal();
@@ -463,18 +469,21 @@ export function SummaryPage({
             </button>
             <button
               className="secondary-button"
-              disabled={recalculating}
+              disabled={busy}
               onClick={() => void runSummaryOperation("summary.copy", "已复制")}
             >
               <Copy size={17} />
-              复制总结
+              {operation?.method === "summary.copy" && operation.status === "pending" ? "复制中…" : "复制总结"}
             </button>
-            <button className="primary-button" disabled={recalculating} onClick={() => setBackfill(true)}>
+            <button className="primary-button" disabled={busy} onClick={() => setBackfill(true)}>
               <Plus size={17} />
               补充任务
             </button>
           </div>
           <div className="summary-recalculation" role="status">
+            {operation?.method === "summary.copy" && operation.status !== "pending" && (
+              <span className={operation.status === "failed" ? "failed" : undefined}>{operation.message}</span>
+            )}
             {recalculation === "done" && (
               <span><Check size={14} weight="bold" />已重新统计，{summary?.goalReport?.generated === false ? "预览" : "日报"}已更新</span>
             )}
@@ -489,7 +498,7 @@ export function SummaryPage({
         </div>
       </div>
       <div className="date-toolbar">
-        <IconButton label="前一天" disabled={recalculating} onClick={() => shift(-1)}>
+        <IconButton label="前一天" disabled={busy} onClick={() => shift(-1)}>
           <CaretLeft size={18} />
         </IconButton>
         <div className="date-picker">
@@ -497,7 +506,7 @@ export function SummaryPage({
           <strong>{date}</strong>
           {date === toLocalDateInput() && <span>今天</span>}
         </div>
-        <IconButton label="后一天" disabled={recalculating} onClick={() => shift(1)}>
+        <IconButton label="后一天" disabled={busy} onClick={() => shift(1)}>
           <CaretRight size={18} />
         </IconButton>
       </div>
@@ -731,14 +740,14 @@ export function SummaryPage({
               完成率只计算原定目标。17:00 顺延未完成的目标，当晚完成后从明日目标移除。零点再检查晚间新增的额外目标，并保留当天成果。专注时长包含番茄钟专注、休息和暂停区间，完成等待不计入。任务与推进耗时单独展示，不与专注时长相加。
             </p>
           </details>
-          {operationStatus && (
+          {operation?.method === "summary.export" && (
             <span className="summary-operation-status" role="status">
-              {operationStatus}
+              {operation.message}
             </span>
           )}
           <button
             className="export-button"
-            disabled={recalculating}
+            disabled={busy}
             onClick={() => void runSummaryOperation("summary.export", "已导出")}
           >
             <DownloadSimple size={18} />

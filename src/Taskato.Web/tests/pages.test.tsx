@@ -1861,6 +1861,35 @@ describe("独立业务页面", () => {
     expect(host.textContent).not.toContain("立即切换到旧版界面");
   });
 
+  it("复制总结时避免重复提交，占用时在按钮旁提示原因，重试成功后切换日期清除提示", async () => {
+    const reportError = vi.fn();
+    await renderAndFlush(<SummaryPage reportError={reportError} onOpenTask={vi.fn()} />);
+    let rejectCopy!: (error: Error) => void;
+    const request = vi.spyOn(bridge, "request").mockReturnValueOnce(
+      new Promise((_, reject) => { rejectCopy = reject; }),
+    );
+    const copy = Array.from(host.querySelectorAll("button")).find((item) => item.textContent === "复制总结")!;
+    const date = host.querySelector(".date-picker strong")!.textContent;
+    const previous = host.querySelector<HTMLButtonElement>('[aria-label="前一天"]')!;
+    await act(async () => copy.click());
+    expect(copy.disabled).toBe(true);
+    expect(copy.textContent).toBe("复制中…");
+    expect(previous.disabled).toBe(true);
+    await act(async () => copy.click());
+    expect(request.mock.calls).toEqual([["summary.copy", { date }]]);
+    await act(async () => rejectCopy(new Error("剪贴板正被占用")));
+    expect(host.querySelector(".summary-actions .failed")?.textContent).toBe("剪贴板正被占用");
+    expect(reportError).not.toHaveBeenCalled();
+    expect(copy.disabled).toBe(false);
+    await act(async () => copy.click());
+    expect(host.querySelector(".summary-actions")?.textContent).toContain("已复制");
+    expect(host.textContent).not.toContain("剪贴板正被占用");
+    await act(async () => previous.click());
+    expect(host.textContent).not.toContain("已复制");
+    await act(async () => host.querySelector<HTMLButtonElement>(".export-button")!.click());
+    expect(host.querySelector(".summary-operation-status")?.textContent).toBe("已导出");
+  });
+
   it("当天直接重算，等待期间阻止重复提交，失败后可重试并显示统计时间", async () => {
     const reportError = vi.fn();
     const original = bridge.request.bind(bridge);

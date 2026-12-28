@@ -692,6 +692,8 @@ export class MockBridge implements BridgeApi {
         result = { completedTaskIds: [Number(params.taskId)] };
         break;
       case "summary.copy":
+        result = { copied: true };
+        break;
       case "summary.export":
       case "history.export":
         result = { exported: true };
