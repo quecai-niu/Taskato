@@ -227,6 +227,7 @@ export interface SettingsDto {
   enableToastTimer: boolean;
   toastActionDelaySeconds: number;
   showMainWindowOnTimerNotification: boolean;
+  showTimerNotificationFullScreen: boolean;
   enableMultiplePomodoros: boolean;
   notificationSoundChoice: number;
   customSoundPath: string;

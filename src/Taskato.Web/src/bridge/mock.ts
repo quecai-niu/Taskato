@@ -215,6 +215,7 @@ const settings: SettingsDto = {
   enableToastTimer: true,
   toastActionDelaySeconds: 1.5,
   showMainWindowOnTimerNotification: false,
+  showTimerNotificationFullScreen: false,
   enableMultiplePomodoros: false,
   notificationSoundChoice: 3,
   customSoundPath: "",

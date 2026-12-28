@@ -51,6 +51,9 @@ namespace Taskato.ViewModels
         public bool ShowMainWindowOnTimerNotification =>
             _settingsService.Config.ShowMainWindowOnTimerNotification;
 
+        public bool ShowTimerNotificationFullScreen =>
+            _settingsService.Config.ShowTimerNotificationFullScreen;
+
         /// <summary>是否开启多组番茄钟模式</summary>
         public bool IsMultiMode => _settingsService.Config.EnableMultiplePomodoros;
 

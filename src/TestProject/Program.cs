@@ -801,6 +801,25 @@ internal static partial class Program
                 Assert(appearance.Ok && settings.Config.AppearanceMode == "light",
                     "日间模式必须通过 C# 设置桥接持久化。");
 
+                var defaultReminder = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "settings-reminder-default",
+                    Method = "settings.get"
+                });
+                Assert(defaultReminder.Ok && !JsonSerializer.SerializeToElement(
+                        defaultReminder.Result, new JsonSerializerOptions(JsonSerializerDefaults.Web))
+                        .GetProperty("showTimerNotificationFullScreen").GetBoolean(),
+                    "专注和休息结束默认应使用角落弹窗。");
+                var fullScreenReminder = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "settings-reminder-full-screen",
+                    Method = "settings.save",
+                    Params = JsonSerializer.SerializeToElement(new { showTimerNotificationFullScreen = true })
+                });
+                Assert(fullScreenReminder.Ok && mainViewModel.ShowTimerNotificationFullScreen &&
+                       !mainViewModel.ShowMainWindowOnTimerNotification,
+                    "启用全屏提醒应立即生效，不应同时激活主窗口。");
+
                 var notificationCounts = await bridge.ProcessRequestAsync(new WebBridgeRequest
                 {
                     Id = "settings-feishu-counts",
@@ -831,8 +850,31 @@ internal static partial class Program
                     "Toast 操作延迟必须通过手动保存写入配置。");
                 var reloadedNotificationSettings = new SettingsService(bridgeSettingsPath);
                 Assert(reloadedNotificationSettings.Config.ShowMainWindowOnTimerNotification &&
+                       reloadedNotificationSettings.Config.ShowTimerNotificationFullScreen &&
                        reloadedNotificationSettings.Config.ToastActionDelaySeconds == 4.5,
-                    "重新加载配置时必须保留强提示开关和 Toast 操作延迟。");
+                    "保存其他设置并重新加载后应保留全屏提醒、强提示开关和 Toast 操作延迟。");
+                var popupReminder = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                {
+                    Id = "settings-reminder-popup",
+                    Method = "settings.save",
+                    Params = JsonSerializer.SerializeToElement(new { showTimerNotificationFullScreen = false })
+                });
+                Assert(popupReminder.Ok && !new SettingsService(bridgeSettingsPath).Config.ShowTimerNotificationFullScreen &&
+                       mainViewModel.ShowMainWindowOnTimerNotification,
+                    "恢复角落弹窗应持久化，并保留独立的主窗口开关。");
+
+                using (new FileStream(bridgeSettingsPath + ".tmp", FileMode.CreateNew, FileAccess.Write,
+                           FileShare.None, 4096, FileOptions.DeleteOnClose))
+                {
+                    var failedReminder = await bridge.ProcessRequestAsync(new WebBridgeRequest
+                    {
+                        Id = "settings-reminder-write-failed",
+                        Method = "settings.save",
+                        Params = JsonSerializer.SerializeToElement(new { showTimerNotificationFullScreen = true })
+                    });
+                    Assert(failedReminder.Error?.Code == "settings_write_failed" && !mainViewModel.ShowTimerNotificationFullScreen,
+                        "设置无法写入时，下一次提醒仍应使用原显示模式。");
+                }
 
                 var invalidAppearance = await bridge.ProcessRequestAsync(new WebBridgeRequest
                 {

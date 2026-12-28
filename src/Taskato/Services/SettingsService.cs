@@ -36,6 +36,9 @@ namespace Taskato.Services
         /// <summary>专注或休息结束时，除 Toast 外是否同时恢复并激活主界面。</summary>
         public bool ShowMainWindowOnTimerNotification { get; set; } = false;
 
+        /// <summary>专注或休息结束时全屏显示提醒，默认使用角落弹窗。</summary>
+        public bool ShowTimerNotificationFullScreen { get; set; } = false;
+
         /// <summary>是否开启多组番茄钟功能</summary>
         public bool EnableMultiplePomodoros { get; set; } = false;
 

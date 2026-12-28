@@ -18,7 +18,7 @@ namespace Taskato.Services.WebBridge
                 c.TimelinePauseThresholdMinutes,
                 c.ThemePrimaryColor, c.ThemeSecondaryColor, c.SelectedColorIndex,
                 c.AutoStartNextPomodoro, c.EnableToastTimer, c.ToastActionDelaySeconds,
-                c.ShowMainWindowOnTimerNotification,
+                c.ShowMainWindowOnTimerNotification, c.ShowTimerNotificationFullScreen,
                 c.EnableMultiplePomodoros, c.NotificationSoundChoice, c.CustomSoundPath,
                 c.FeishuEnabled, c.FeishuWebhookUrl, c.FeishuNotifyOnWork, c.FeishuNotifyOnRest,
                 c.FeishuRepeatEnabled, c.FeishuRestHalfwayEnabled, c.AutoShowDailySummary,
@@ -37,6 +37,7 @@ namespace Taskato.Services.WebBridge
             if ((hasTimeZoneOffset && !requestedTimeZoneOffset.HasValue) || !AppTime.IsValidOffset(timeZoneOffset))
                 throw new BridgeRequestException("invalid_time_zone", "软件时区应在 UTC-12:00 至 UTC+14:00 之间，以 15 分钟为单位。");
             var previousOffset = c.TimeZoneOffsetMinutes;
+            var previousFullScreen = c.ShowTimerNotificationFullScreen;
             c.WorkMinutes = ClampedOptionalInt(parameters, "workMinutes", c.WorkMinutes, 1, 240);
             c.RestMinutes = ClampedOptionalInt(parameters, "restMinutes", c.RestMinutes, 1, 30);
             c.TimelinePauseThresholdMinutes = ClampedOptionalInt(
@@ -74,9 +75,13 @@ namespace Taskato.Services.WebBridge
             if (OptionalBool(parameters, "autoStartEnabled") is { } autoStartEnabled)
                 AutoStartService.SetAutoStart(autoStartEnabled);
             c.TimeZoneOffsetMinutes = timeZoneOffset;
+            c.ShowTimerNotificationFullScreen = OptionalBool(
+                parameters,
+                "showTimerNotificationFullScreen") ?? c.ShowTimerNotificationFullScreen;
             if (!_settings.Save())
             {
                 c.TimeZoneOffsetMinutes = previousOffset;
+                c.ShowTimerNotificationFullScreen = previousFullScreen;
                 throw new BridgeRequestException("settings_write_failed", "设置无法写入本地文件，请检查数据目录权限。");
             }
             if (hasTimeZoneOffset)
