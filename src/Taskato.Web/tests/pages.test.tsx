@@ -1863,6 +1863,7 @@ describe("独立业务页面", () => {
 
   it("复制总结时避免重复提交，占用时在按钮旁提示原因，重试成功后切换日期清除提示", async () => {
     const reportError = vi.fn();
+    const { summaryText } = await bridge.request<SummaryResult>("summary.get");
     await renderAndFlush(<SummaryPage reportError={reportError} onOpenTask={vi.fn()} />);
     let rejectCopy!: (error: Error) => void;
     const request = vi.spyOn(bridge, "request").mockReturnValueOnce(
@@ -1876,7 +1877,7 @@ describe("独立业务页面", () => {
     expect(copy.textContent).toBe("复制中…");
     expect(previous.disabled).toBe(true);
     await act(async () => copy.click());
-    expect(request.mock.calls).toEqual([["summary.copy", { date }]]);
+    expect(request.mock.calls).toEqual([["summary.copy", { date, text: summaryText }]]);
     await act(async () => rejectCopy(new Error("剪贴板正被占用")));
     expect(host.querySelector(".summary-actions .failed")?.textContent).toBe("剪贴板正被占用");
     expect(reportError).not.toHaveBeenCalled();
@@ -1979,6 +1980,7 @@ describe("独立业务页面", () => {
     const summaryFixture: SummaryResult = {
       date: "2026-08-31",
       summaryLine: "优先级展示测试",
+      summaryText: "2026-08-31 每日总结\r\n优先级展示测试",
       completedCount: 4,
       leafCompletedCount: 4,
       parentAchievementCount: 0,

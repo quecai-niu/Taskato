@@ -192,6 +192,7 @@ export interface SummaryResult {
   recalculatedAt?: string | null;
   goalReport?: GoalReport | null;
   summaryLine: string;
+  summaryText: string;
   completedCount: number;
   leafCompletedCount: number;
   parentAchievementCount: number;

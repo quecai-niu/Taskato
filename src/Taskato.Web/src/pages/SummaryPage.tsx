@@ -295,6 +295,7 @@ export function SummaryPage({
 }) {
   const [date, setDate] = useState(toLocalDateInput());
   const [summary, setSummary] = useState<SummaryResult | null>(null);
+  const summaryText = summary?.date === date ? summary.summaryText : undefined;
   const [backfill, setBackfill] = useState(false);
   const [operation, setOperation] = useState<{
     method: "summary.copy" | "summary.export";
@@ -409,6 +410,7 @@ export function SummaryPage({
       setPendingProgressDelete(null);
       setRecalculation("idle");
       setOperation(null);
+      summaryVersion.current++;
       setSummary(null);
       setDate(value);
     }
@@ -432,11 +434,12 @@ export function SummaryPage({
     method: "summary.copy" | "summary.export",
     successMessage: string,
   ) => {
+    if (method === "summary.copy" && !summaryText) return;
     setOperation({ method, status: "pending", message: "处理中…" });
     try {
       const result = await bridge.request<{ copied?: boolean; exported?: boolean }>(
         method,
-        { date },
+        method === "summary.copy" ? { date, text: summaryText } : { date },
       );
       const succeeded = method === "summary.copy" ? result.copied : result.exported;
       setOperation({ method, status: "done", message: succeeded ? successMessage : "已取消" });
@@ -469,7 +472,7 @@ export function SummaryPage({
             </button>
             <button
               className="secondary-button"
-              disabled={busy}
+              disabled={busy || !summaryText}
               onClick={() => void runSummaryOperation("summary.copy", "已复制")}
             >
               <Copy size={17} />

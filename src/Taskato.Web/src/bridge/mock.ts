@@ -950,7 +950,7 @@ export class MockBridge implements BridgeApi {
       if (hours > 0 && remainder > 0) return `${hours}小时${remainder}分钟`;
       return hours > 0 ? `${hours}小时` : `${remainder}分钟`;
     };
-    return {
+    const summary = {
       date,
       recalculatedAt: this.recalculatedAt.get(date) ?? null,
       goalReport: date === toAppDateInput() ? {
@@ -1001,6 +1001,32 @@ export class MockBridge implements BridgeApi {
         },
       ],
     };
+    const lines = [`${date} 每日总结`];
+    const report = summary.goalReport;
+    if (report) {
+      lines.push(planned.length ? `今日目标完成率 ${report.completionRate}%（${done}/${planned.length}）` : "今日无原定目标");
+      for (const [title, goals] of [
+        ["今日目标", planned], ["额外完成", report.extraCompleted],
+        ["额外未完成", report.extraPending], ["明日目标", report.tomorrow],
+      ] as const) {
+        lines.push(`[${title}]`);
+        if (!goals.length) lines.push("无");
+        for (const goal of goals) {
+          const checked = goals === report.extraCompleted || ("completed" in goal && goal.completed);
+          lines.push(`- [${checked ? "√" : " "}] ${goal.title}${"carried" in goal && goal.carried ? "（自动顺延）" : ""}`);
+        }
+      }
+      lines.push("");
+    }
+    lines.push(summary.summaryLine,
+      `专注时长：${summary.focusDurationDisplay}；单独记录耗时：任务 ${summary.taskDurationDisplay}，推进 ${summary.progressDurationDisplay}`,
+      "", "[今日推进]",
+      ...progressRecords.map((item) => `- ${item.note || "未填写"}｜${item.taskPath}｜${item.durationMinutes}分钟`));
+    for (const group of summary.groups) {
+      if (group.records.length) lines.push("", `[${group.title}]`,
+        ...group.records.map((item) => `- ${item.titleSnapshot}（${item.kindDisplay}）`));
+    }
+    return { ...summary, summaryText: [...lines, ""].join("\r\n") };
   }
 
   private activities(params: Record<string, unknown>): TaskActivityDto[] {

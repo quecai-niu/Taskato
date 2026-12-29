@@ -21,6 +21,11 @@ namespace Taskato.Services.WebBridge
                 throw new BridgeRequestException("invalid_date", "请选择有效的日报日期。");
             if (recalculate && date > AppTime.Today)
                 throw new BridgeRequestException("future_date", "不能重新统计未来日期的日报。");
+            return (await LoadSummaryAsync(date, recalculate)).Data;
+        }
+
+        private async Task<(object Data, string Text)> LoadSummaryAsync(DateTime date, bool recalculate = false)
+        {
             var report = await _database.GetDailyReportAsync(date);
             var isArchived = report?.Generated == true && await _database.IsReportArchivedAsync(date);
             var viewModel = new DailySummaryViewModel(_database, date);
@@ -37,28 +42,33 @@ namespace Taskato.Services.WebBridge
             if (recalculate)
                 report = await _database.RecalculateDailyReportAsync(date, isArchived,
                     viewModel.CompletionGroups.SelectMany(group => group.Records).ToList());
-            return new
+            var goalReport = report == null ? null : BuildGoalReport(report, viewModel);
+            var progressItems = progressRecords.Select(record => ToProgressDto(record, existingTaskIds)).ToList();
+            var focusDurationDisplay = FormatDuration(focusDurationMinutes);
+            var progressDurationDisplay = FormatDuration(progressDurationMinutes);
+            var summaryText = BuildSummaryText(viewModel, goalReport, focusDurationDisplay,
+                progressDurationDisplay, progressItems);
+            var data = new
             {
                 date = date.ToString("yyyy-MM-dd"),
                 recalculatedAt = report?.RecalculatedAt,
-                goalReport = report == null ? null : BuildGoalReport(report, viewModel),
+                goalReport,
+                summaryText,
                 viewModel.SummaryLine,
                 viewModel.CompletedCount,
                 viewModel.LeafCompletedCount,
                 viewModel.ParentAchievementCount,
                 viewModel.HighPriorityCompleted,
                 focusDurationMinutes,
-                focusDurationDisplay = FormatDuration(focusDurationMinutes),
+                focusDurationDisplay,
                 taskDurationMinutes,
                 taskDurationDisplay = viewModel.TotalDurationDisplay,
                 totalDurationMinutes,
                 totalDurationDisplay = FormatDuration(totalDurationMinutes),
                 progressCount = progressRecords.Count,
                 progressDurationMinutes,
-                progressDurationDisplay = FormatDuration(progressDurationMinutes),
-                progressRecords = progressRecords
-                    .Select(record => ToProgressDto(record, existingTaskIds))
-                    .ToList(),
+                progressDurationDisplay,
+                progressRecords = progressItems,
                 groups = viewModel.CompletionGroups.Select(group => new
                 {
                     group.TopLevelTaskId,
@@ -77,6 +87,7 @@ namespace Taskato.Services.WebBridge
                     })
                 })
             };
+            return (data, summaryText);
         }
 
         private static object BuildGoalReport(DailyReport report, DailySummaryViewModel summary)
@@ -130,8 +141,10 @@ namespace Taskato.Services.WebBridge
 
         private async Task<object> CopySummaryAsync(JsonElement parameters)
         {
-            var text = await BuildSummaryTextAsync(OptionalDate(parameters, "date") ?? AppTime.Today);
-            if (!await TextClipboard.TryCopyAsync(text))
+            // 复制点击时所见的正文，兼容只传日期的旧界面。
+            var text = OptionalString(parameters, "text") ??
+                (await LoadSummaryAsync(OptionalDate(parameters, "date") ?? AppTime.Today)).Text;
+            if (!await _copySummaryText(text))
                 throw new BridgeRequestException("clipboard_busy", TextClipboard.BusyMessage);
             return new { copied = true };
         }
@@ -146,39 +159,33 @@ namespace Taskato.Services.WebBridge
                 FileName = $"Taskato_每日总结_{date:yyyyMMdd}"
             };
             if (dialog.ShowDialog() != true) return new { exported = false };
-            await File.WriteAllTextAsync(dialog.FileName, await BuildSummaryTextAsync(date), new UTF8Encoding(true));
+            await File.WriteAllTextAsync(dialog.FileName, (await LoadSummaryAsync(date)).Text, new UTF8Encoding(true));
             return new { exported = true };
         }
 
-        private async Task<string> BuildSummaryTextAsync(DateTime date)
+        private string BuildSummaryText(DailySummaryViewModel summary, object? goalReport,
+            string focusDuration, string progressDuration, IEnumerable<TaskProgressBridgeDto> progressRecords)
         {
-            var summary = (JsonElement)JsonSerializer.SerializeToElement(await GetSummaryAsync(
-                JsonSerializer.SerializeToElement(new { date = date.ToString("yyyy-MM-dd") })), _jsonOptions);
             var builder = new StringBuilder();
-            builder.AppendLine($"{date:yyyy-MM-dd} 每日总结");
-            if (summary.GetProperty("goalReport") is { ValueKind: JsonValueKind.Object } report)
-                AppendGoalReport(builder, report);
-            builder.AppendLine(summary.GetProperty("summaryLine").GetString());
+            builder.AppendLine($"{summary.CurrentDate:yyyy-MM-dd} 每日总结");
+            if (goalReport != null)
+                AppendGoalReport(builder, JsonSerializer.SerializeToElement(goalReport, _jsonOptions));
+            builder.AppendLine(summary.SummaryLine);
             builder.AppendLine(
-                $"专注时长：{summary.GetProperty("focusDurationDisplay").GetString()}" +
-                $"；单独记录耗时：任务 {summary.GetProperty("taskDurationDisplay").GetString()}，" +
-                $"推进 {summary.GetProperty("progressDurationDisplay").GetString()}");
+                $"专注时长：{focusDuration}；单独记录耗时：任务 {summary.TotalDurationDisplay}，推进 {progressDuration}");
             builder.AppendLine();
             builder.AppendLine("[今日推进]");
-            foreach (var progress in summary.GetProperty("progressRecords").EnumerateArray())
+            foreach (var progress in progressRecords)
             {
-                var note = progress.GetProperty("note").GetString();
-                if (string.IsNullOrWhiteSpace(note)) note = "未填写";
-                builder.AppendLine(
-                    $"- {note}｜{progress.GetProperty("taskPath").GetString()}｜" +
-                    $"{progress.GetProperty("durationMinutes").GetInt32()}分钟");
+                var note = string.IsNullOrWhiteSpace(progress.Note) ? "未填写" : progress.Note;
+                builder.AppendLine($"- {note}｜{progress.TaskPath}｜{progress.DurationMinutes}分钟");
             }
-            foreach (var group in summary.GetProperty("groups").EnumerateArray())
+            foreach (var group in summary.CompletionGroups)
             {
                 builder.AppendLine();
-                builder.AppendLine($"[{group.GetProperty("title").GetString()}]");
-                foreach (var record in group.GetProperty("records").EnumerateArray())
-                    builder.AppendLine($"- {record.GetProperty("titleSnapshot").GetString()}（{record.GetProperty("kindDisplay").GetString()}）");
+                builder.AppendLine($"[{TaskItem.FirstLine(group.Title)}]");
+                foreach (var record in group.Records)
+                    builder.AppendLine($"- {TaskItem.FirstLine(record.TitleSnapshot)}（{record.KindDisplay}）");
             }
             return builder.ToString();
         }

@@ -23,6 +23,7 @@ namespace Taskato.Services.WebBridge
         private readonly SettingsService _settings;
         private readonly DataBackupService _dataBackup;
         private readonly WorkspaceContextService _workspaceContext;
+        private readonly Func<string, Task<bool>> _copySummaryText;
         private readonly JsonSerializerOptions _jsonOptions = new(JsonSerializerDefaults.Web)
         {
             Converters = { new AppDateTimeJsonConverter(), new JsonStringEnumConverter(JsonNamingPolicy.CamelCase) }
@@ -39,13 +40,15 @@ namespace Taskato.Services.WebBridge
             DatabaseService database,
             MainViewModel taskWorkspace,
             SettingsService settings,
-            WorkspaceContextService? workspaceContext = null)
+            WorkspaceContextService? workspaceContext = null,
+            Func<string, Task<bool>>? copySummaryText = null)
         {
             _database = database;
             _taskWorkspace = taskWorkspace;
             _settings = settings;
             _dataBackup = new DataBackupService(database, settings);
             _workspaceContext = workspaceContext ?? new WorkspaceContextService();
+            _copySummaryText = copySummaryText ?? (text => TextClipboard.TryCopyAsync(text));
 
             _database.OnDataChanged += HandleDataChanged;
             _taskWorkspace.FocusTrackingChanged += HandleFocusTrackingChanged;

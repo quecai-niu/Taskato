@@ -80,7 +80,12 @@ internal static partial class Program
                 "关闭多日后应逐日补生成并在指定日期纳入未来任务。");
             var settings = new SettingsService(path + ".json");
             var vm = new MainViewModel(db, new PomodoroService(25, 5), settings, new FeishuService(settings));
-            using var bridge = new WebBridgeService(db, vm, settings);
+            string? copiedText = null;
+            using var bridge = new WebBridgeService(db, vm, settings, copySummaryText: text =>
+            {
+                copiedText = text;
+                return Task.FromResult(true);
+            });
             async Task<WebBridgeResponse> Call(string method, object args) =>
                 await bridge.ProcessRequestAsync(new WebBridgeRequest
                 {
@@ -90,6 +95,14 @@ internal static partial class Program
             Assert(response.Ok, "日报查询失败。");
             var summary = JsonSerializer.SerializeToElement(response.Result, new JsonSerializerOptions(JsonSerializerDefaults.Web));
             var report = summary.GetProperty("goalReport");
+            var previewText = summary.GetProperty("summaryText").GetString()!;
+            Assert(previewText.StartsWith($"{day:yyyy-MM-dd} 每日总结{Environment.NewLine}") &&
+                   previewText.Contains("今日目标完成率 50%（1/2）") &&
+                   previewText.Contains("- [ ] 原计划未完成") &&
+                   previewText.Contains("（自动顺延）") &&
+                   previewText.Contains(summary.GetProperty("summaryLine").GetString()!) &&
+                   previewText.Contains("[今日推进]"),
+                "总结正文应包含当日目标、完成率、顺延状态、成果和推进记录。");
             Assert(report.GetProperty("completionRate").GetInt32() == 50 &&
                    report.GetProperty("extraCompleted").GetArrayLength() == 2 &&
                    report.GetProperty("tomorrow").GetArrayLength() == 2 &&
@@ -143,6 +156,18 @@ internal static partial class Program
             var activeGoals = JsonSerializer.Serialize(await db.GetTaskGoalsAsync());
             var corrected = await ReadReport(day);
             var correctedGoals = corrected.GetProperty("goalReport");
+            var correctedText = corrected.GetProperty("summaryText").GetString()!;
+            Assert(correctedText.Contains("今日目标完成率 100%（2/2）") &&
+                   correctedText.Contains("- [√] 原计划未完成") &&
+                   correctedText.Contains("任务 33分钟，推进 7分钟") &&
+                   correctedText.Contains("- 补录推进｜无所属｜7分钟"),
+                "重新统计必须同步更新总结正文中的目标状态、耗时和推进明细。");
+            Assert((await Call("summary.copy", new { date = day.ToString("yyyy-MM-dd"), text = previewText })).Ok &&
+                   copiedText == previewText && copiedText != correctedText,
+                "点击复制后，即使数据发生变化，也要逐字复制点击时页面显示的正文。");
+            Assert((await Call("summary.copy", new { date = day.ToString("yyyy-MM-dd") })).Ok &&
+                   copiedText == correctedText,
+                "只传日期的旧版复制请求仍应得到该日完整总结。");
             Assert(correctedGoals.GetProperty("completionRate").GetInt32() == 100 &&
                    correctedGoals.GetProperty("extraCompleted").GetArrayLength() == 2 &&
                    correctedGoals.GetProperty("tomorrow").EnumerateArray().Single().GetProperty("taskId").GetInt32() == late.Id &&
