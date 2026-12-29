@@ -1,8 +1,8 @@
 #ifndef MyAppVersion
-  #define MyAppVersion "2.22.0"
+  #define MyAppVersion "3.7.0"
 #endif
 #ifndef PublishDir
-  #define PublishDir "..\artifacts\release\2.22.0\portable"
+  #define PublishDir "..\artifacts\release\3.7.0\portable"
 #endif
 
 [Setup]

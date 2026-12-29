@@ -10,7 +10,7 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/quecai-niu/Taskato/releases/latest"><strong>最新发布 v2.75</strong></a> ·
+  <a href="https://github.com/quecai-niu/Taskato/releases/latest"><strong>最新发布 v3.07</strong></a> ·
   <img src="https://img.shields.io/badge/平台-Windows_x64-0078D4?style=flat&logo=windows" alt="Windows x64" />
   <img src="https://img.shields.io/badge/.NET-8-512BD4?style=flat&logo=dotnet" alt=".NET 8" />
   <a href="#许可证"><img src="https://img.shields.io/badge/许可-非商业用途-596170?style=flat" alt="非商业许可" /></a>
@@ -29,9 +29,9 @@
 下载 Taskato，开始有节奏地推进每一天。
 
 <h3 align="center">
-  <a href="https://github.com/quecai-niu/Taskato/releases/download/v2.75/Taskato-2.75.0-win-x64-setup.exe">下载 Windows 安装包</a>
+  <a href="https://github.com/quecai-niu/Taskato/releases/download/v3.07/Taskato-3.7.0-win-x64-setup.exe">下载 Windows 安装包</a>
   &nbsp; · &nbsp;
-  <a href="https://github.com/quecai-niu/Taskato/releases/download/v2.75/Taskato-2.75.0-win-x64-portable.zip">下载便携版 ZIP</a>
+  <a href="https://github.com/quecai-niu/Taskato/releases/download/v3.07/Taskato-3.7.0-win-x64-portable.zip">下载便携版 ZIP</a>
 </h3>
 
 <p align="center">安装版支持开始菜单与桌面快捷方式；便携版解压后运行 Taskato.exe。</p>
@@ -61,14 +61,15 @@
 
 ## 最新发布
 
-**[v2.75 · 2026-10-14](https://github.com/quecai-niu/Taskato/releases/tag/v2.75)**
+**[v3.07 · 2026-12-29](https://github.com/quecai-niu/Taskato/releases/tag/v3.07)**
 
-- 新任务和直属子任务输入框支持粘贴图片，显示待保存缩略图，可移除或重试未保存的附件。
-- 任务树与子任务列表显示附图小图标，点击即可查看该任务的图片。
-- 图片预览支持“上一张 / 下一张”和键盘左右方向键。
-- 此版本也包含任务排序、任务栏折叠、时间链与连续专注累计、专注目标恢复等主线更新。
+- 新建任务或直属子任务时，点击刚粘贴的缩略图即可预览原图，支持翻页和 `Ctrl+C` 复制。
+- 每日总结突出显示日期、目标完成率和各项耗时。可按日期重新统计，复制的文字与预览全文一致。剪贴板被占用时可重试。
+- 专注或休息结束时默认在屏幕角落弹窗。可在“设置 → 系统”开启“番茄钟全屏提醒”，并单独选择是否打开主界面。
+- 支持按日期安排任务目标，未完成目标自动顺延。可按天、周、月查看任务完成耗时与推进耗时。
+- 安装版和便携版均包含 `Taskato.Cli.exe`，支持查询、修改和恢复任务。
 
-本次发布已通过前端构建、.NET Release 自包含发布和安装包编译；未执行额外测试或人工界面验收。完整变更与发布清单见 [GitHub Release](https://github.com/quecai-niu/Taskato/releases/tag/v2.75)。
+程序版本为 3.7.0。可在 [GitHub Release](https://github.com/quecai-niu/Taskato/releases/tag/v3.07) 查看更新说明和 [SHA-256 校验清单](https://github.com/quecai-niu/Taskato/releases/download/v3.07/release-manifest.json)。
 
 ## 使用指南
 
@@ -121,9 +122,9 @@
 
 ## 源码运行
 
-### AI 命令行（当前源码版）
+### AI 命令行
 
-`Taskato.Cli` 通过同一 Windows 用户的本机命名管道连接已启动的新版桌面程序，复用网页的业务入口、任务规则和 `tasks.changed` 刷新通知。CLI 不会启动或停止番茄钟，也不会自行打开数据库。旧版运行进程没有此接口；请在合适的时候自行退出旧版并启动新构建，继续使用原 Data 目录。已发布的 v2.75 安装包不包含本功能。
+安装版和便携版中的 `Taskato.Cli.exe` 与 `Taskato.exe` 位于同一目录。请先启动同版本的桌面程序。`Taskato.Cli` 通过同一 Windows 用户的本机命名管道连接桌面程序，复用网页的业务入口、任务规则和 `tasks.changed` 刷新通知。CLI 不会启动或停止番茄钟，也不会自行打开数据库。
 
 现有数据只有最多五层的任务树：命令行把顶层称为项目、第二层称为分组，`tasks` 可查询和操作任意层节点，不额外迁移或猜测项目类型。名称允许重复，所有修改必须使用正整数 ID；查询返回 `id`、`parentId`、`projectId`、`groupId`、`path`、`pathIds`、`childIds` 和完整 `content`。角色随层级移动变化，ID 保持不变。
 
@@ -221,13 +222,13 @@ dotnet run --project src/TestProject/TestProject.csproj -c Release
 完整发布脚本会执行前端测试、C# 回归与真实 WebView2 烟测，再生成便携包：
 
 ```powershell
-.\scripts\build-release.ps1 -Version 2.75.0
+.\scripts\build-release.ps1 -Version 3.7.0
 ```
 
 已安装 Inno Setup 时，同时生成安装包：
 
 ```powershell
-.\scripts\build-release.ps1 -Version 2.75.0 -BuildInstaller
+.\scripts\build-release.ps1 -Version 3.7.0 -BuildInstaller
 ```
 
 完整运行时、升级、签名和回滚策略见 [发布与恢复说明](docs/release_Taskato_20260729.md)。

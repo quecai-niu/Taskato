@@ -5,7 +5,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
     <AssemblyName>Taskato.Cli</AssemblyName>
-    <Version>2.80.0</Version>
+    <Version>3.7.0</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Include="..\Taskato\Services\Automation\AutomationProtocol.cs" Link="AutomationProtocol.cs" />
