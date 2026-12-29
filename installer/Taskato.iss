@@ -38,12 +38,22 @@ Filename: "{tmp}\MicrosoftEdgeWebview2Setup.exe"; Parameters: "/silent /install"
 Filename: "{app}\Taskato.exe"; Description: "启动 Taskato"; Flags: nowait postinstall skipifsilent
 
 [Code]
+const
+  WebView2ClientKey = 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C3A9A7E4C5}';
+
+function HasWebView2Version(const RootKey: Integer): Boolean;
+var
+  VersionText: String;
+  Version: Int64;
+begin
+  Result := RegQueryStringValue(RootKey, WebView2ClientKey, 'pv', VersionText) and
+    StrToVersion(VersionText, Version) and (Version > 0);
+end;
+
 function WebView2IsInstalled: Boolean;
 begin
-  Result :=
-    RegKeyExists(HKCU, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C72E9A7A7B}') or
-    RegKeyExists(HKLM, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C72E9A7A7B}') or
-    RegKeyExists(HKLM64, 'Software\Microsoft\EdgeUpdate\Clients\{F3017226-FE2A-4295-8BDF-00C72E9A7A7B}');
+  // 64 位 Windows 上的计算机级 WebView2 由 EdgeUpdate 写入 32 位注册表视图。
+  Result := HasWebView2Version(HKCU) or HasWebView2Version(HKLM32);
 end;
 
 function OnDownloadProgress(
