@@ -1861,10 +1861,48 @@ describe("独立业务页面", () => {
     expect(host.textContent).not.toContain("立即切换到旧版界面");
   });
 
+  it("右侧逐字显示完整总结，重算后复制新正文，切换日期加载期间不保留旧内容", async () => {
+    const original = bridge.request.bind(bridge);
+    const summary = await original<SummaryResult>("summary.get");
+    const text = `${summary.date} 每日总结\r\n[今日目标]\r\n- [ ] 检查 <页面> & 说明\r\n\r\n[今日推进]\r\n- 第二行 🍅\r\n`;
+    const updated = text.replace("[ ]", "[√]");
+    let finishLoading!: () => void;
+    const request = vi.spyOn(bridge, "request").mockImplementation(
+      <T,>(method: string, params?: Record<string, unknown>) => {
+        if (method === "summary.recalculate")
+          return Promise.resolve({ ...summary, summaryText: updated } as T);
+        if (method !== "summary.get") return original<T>(method, params);
+        if (params?.date === summary.date)
+          return Promise.resolve({ ...summary, summaryText: text } as T);
+        return new Promise<T>((resolve) => {
+          finishLoading = () => resolve({ ...summary, date: params?.date, summaryText: "前一天的总结" } as T);
+        });
+      },
+    );
+    await renderAndFlush(<SummaryPage reportError={vi.fn()} onOpenTask={vi.fn()} />);
+    const preview = () => host.querySelector(".summary-side .summary-preview pre")!.textContent;
+    const [recalculate, copy] = host.querySelectorAll<HTMLButtonElement>(".heading-actions button");
+    expect(preview()).toBe(text);
+    await act(async () => recalculate.click());
+    expect(preview()).toBe(updated);
+    await act(async () => copy.click());
+    expect(request).toHaveBeenLastCalledWith("summary.copy", { date: summary.date, text: preview() });
+    await act(async () => host.querySelector<HTMLButtonElement>('[aria-label="前一天"]')!.click());
+    expect(preview()).toBe("正在加载…");
+    expect(copy.disabled).toBe(true);
+    await act(async () => finishLoading());
+    expect(preview()).toBe("前一天的总结");
+    await act(async () => copy.click());
+    expect(request).toHaveBeenLastCalledWith("summary.copy", {
+      date: host.querySelector(".date-picker strong")!.textContent, text: preview(),
+    });
+  });
+
   it("复制总结时避免重复提交，占用时在按钮旁提示原因，重试成功后切换日期清除提示", async () => {
     const reportError = vi.fn();
     const { summaryText } = await bridge.request<SummaryResult>("summary.get");
     await renderAndFlush(<SummaryPage reportError={reportError} onOpenTask={vi.fn()} />);
+    expect(host.querySelector(".summary-preview pre")?.textContent).toBe(summaryText);
     let rejectCopy!: (error: Error) => void;
     const request = vi.spyOn(bridge, "request").mockReturnValueOnce(
       new Promise((_, reject) => { rejectCopy = reject; }),

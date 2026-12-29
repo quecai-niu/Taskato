@@ -732,10 +732,11 @@ export function SummaryPage({
           )}
         </section>
         <aside className="summary-side">
-          <section>
-            <span className="section-kicker">一句话总结</span>
-            <h3>{summary?.summaryLine ?? "正在加载"}</h3>
-            <p>统计、复制和导出使用同一份有效完成数据。</p>
+          <section className="summary-preview">
+            <h3 id="summary-preview-title">总结预览</h3>
+            <pre key={date} tabIndex={0} role="region" aria-labelledby="summary-preview-title">
+              {summaryText ?? "正在加载…"}
+            </pre>
           </section>
           <details className="summary-method">
             <summary>查看统计口径</summary>
