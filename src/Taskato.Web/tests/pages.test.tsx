@@ -1861,6 +1861,39 @@ describe("独立业务页面", () => {
     expect(host.textContent).not.toContain("立即切换到旧版界面");
   });
 
+  it("总结预览突出日期、完成率、分组和耗时，保留原文、空行和手写内容", async () => {
+    const original = bridge.request.bind(bridge);
+    const summary = await original<SummaryResult>("summary.get");
+    const text = [
+      summary.date + " 每日总结",
+      "今日目标完成率 50%（1/2）",
+      "[今日目标]",
+      "- [√] 已检查",
+      "- [ ] 核对 <原文> & 空格  🍅",
+      "[额外完成]",
+      "无",
+      "",
+      "专注时长：1小时20分钟；单独记录耗时：任务 1小时，推进 35分钟",
+      "",
+      "[今日推进]",
+      "- 第一行\n第二行｜项目 / 任务｜35分钟",
+      "",
+    ].join("\r\n");
+    vi.spyOn(bridge, "request").mockImplementation(<T,>(method: string, params?: Record<string, unknown>) =>
+      method === "summary.get" ? Promise.resolve({ ...summary, summaryText: text } as T) : original<T>(method, params));
+    await renderAndFlush(<SummaryPage reportError={vi.fn()} onOpenTask={vi.fn()} />);
+    const preview = host.querySelector(".summary-preview pre")!;
+    expect(preview.textContent).toBe(text);
+    expect(preview.querySelector(".preview-date")?.textContent).toBe(summary.date + " 每日总结");
+    expect(preview.querySelector(".preview-rate strong")?.textContent).toBe("50%");
+    expect([...preview.querySelectorAll(".preview-heading")].map((item) => item.textContent))
+      .toEqual(["[今日目标]", "[额外完成]", "[今日推进]"]);
+    expect(preview.querySelector(".preview-goal .done")?.textContent).toBe("- [√] ");
+    expect(preview.querySelector(".preview-goal .pending")?.textContent).toBe("- [ ] ");
+    expect([...preview.querySelectorAll(".preview-duration")].map((item) => item.textContent))
+      .toEqual(["1小时20分钟", "任务 1小时", "推进 35分钟", "35分钟"]);
+  });
+
   it("右侧逐字显示完整总结，重算后复制新正文，切换日期加载期间不保留旧内容", async () => {
     const original = bridge.request.bind(bridge);
     const summary = await original<SummaryResult>("summary.get");

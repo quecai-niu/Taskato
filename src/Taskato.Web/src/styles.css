@@ -265,8 +265,22 @@ body{font-size:var(--font-control)}
 .summary-recalculation .failed{color:var(--red)}
 .summary-preview{min-width:0;grid-column:1/-1}
 .summary-preview h3{margin:0 0 12px;padding-bottom:12px;border-bottom:1px solid var(--border)}
-.summary-preview pre{max-height:clamp(240px,calc(100vh - 470px),640px);margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.75;color:var(--text-2);user-select:text}
-.summary-preview pre::first-line{font-weight:600;color:var(--text)}
+.summary-preview pre{max-height:clamp(240px,calc(100vh - 470px),640px);margin:0;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;line-height:1.65;color:var(--text-2);user-select:text}
+.summary-preview pre small{font-size:var(--font-body);color:color-mix(in srgb,var(--text-2) 65%,var(--text-3))}
+.preview-date{color:var(--text);font-size:17px;line-height:1.5}
+.preview-rate{font-weight:600;font-variant-numeric:tabular-nums}
+.preview-rate strong{margin-left:4px;color:var(--green);font-size:21px}
+.preview-rate small{font-weight:400}
+.preview-heading{display:inline-block;max-width:100%;margin:8px 0 2px;color:color-mix(in srgb,var(--primary) 38%,var(--text));font-size:14px;line-height:1.5;vertical-align:top}
+.preview-heading span{color:color-mix(in srgb,var(--primary) 70%,var(--text))}
+.preview-heading span:first-child{margin-right:2px}
+.preview-heading span:last-child{margin-left:2px}
+.preview-goal{display:inline-block;max-width:100%;padding-left:2.8em;text-indent:-2.8em;vertical-align:top}
+.preview-goal b{display:inline-block;width:2.8em;text-indent:0;white-space:pre}
+.preview-goal .done{color:var(--green)}
+.preview-goal .pending{color:var(--text-3)}
+.preview-duration{font-variant-numeric:tabular-nums;white-space:nowrap}
+.preview-duration strong,strong.preview-duration{color:var(--text)}
 .summary-recalculate-modal{margin:auto;width:min(430px,calc(100% - 48px));color:var(--text)}
 .summary-recalculate-modal>p{font-size:var(--font-body)}
 .summary-recalculate-modal::backdrop{background:var(--overlay);backdrop-filter:blur(5px)}

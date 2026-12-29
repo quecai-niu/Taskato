@@ -286,6 +286,43 @@ function DailyGoalReport({ report, date }: { report: GoalReport; date: string })
   );
 }
 
+function SummaryPreviewLine({ line }: { line: string }) {
+  if (/^\d{4}-\d{2}-\d{2} 每日总结$/.test(line))
+    return <strong className="preview-date">{line}</strong>;
+
+  const rate = line.match(/^(今日目标完成率 )(\d+%)(.*)$/);
+  if (rate) {
+    return <span className="preview-rate">{rate[1]}<strong>{rate[2]}</strong><small>{rate[3]}</small></span>;
+  }
+
+  if (line.startsWith("[") && line.endsWith("]"))
+    return <strong className="preview-heading"><span>[</span>{line.slice(1, -1)}<span>]</span></strong>;
+  if (line === "无" || line === "今日无原定目标")
+    return <small>{line}</small>;
+
+  const goal = line.match(/^(- \[([√ ])\] )(.*)$/);
+  if (goal) {
+    return (
+      <span className="preview-goal">
+        <b className={goal[2] === "√" ? "done" : "pending"}>{goal[1]}</b>{goal[3]}
+      </span>
+    );
+  }
+
+  if (line.startsWith("专注时长：")) {
+    return line.split(/((?:任务 |推进 )?\d+(?:小时(?:\d+分钟)?|分钟))/).map((part, index) => {
+      if (index % 2 === 0) return part;
+      const start = part.search(/\d/);
+      return <span key={index} className="preview-duration">{part.slice(0, start)}<strong>{part.slice(start)}</strong></span>;
+    });
+  }
+  const progress = line.match(/^(.*)(｜[^｜]*｜)(\d+分钟)$/);
+  if (progress)
+    return <>{progress[1]}<small>{progress[2]}</small><strong className="preview-duration">{progress[3]}</strong></>;
+
+  return line;
+}
+
 export function SummaryPage({
   reportError,
   onOpenTask,
@@ -735,7 +772,10 @@ export function SummaryPage({
           <section className="summary-preview">
             <h3 id="summary-preview-title">总结预览</h3>
             <pre key={date} tabIndex={0} role="region" aria-labelledby="summary-preview-title">
-              {summaryText ?? "正在加载…"}
+              {/* 保留原始换行和空行，预览与复制使用同一份正文。 */}
+              {summaryText?.split(/(\r\n?|\n)/).map((line, index) =>
+                index % 2 ? line : <SummaryPreviewLine key={index} line={line} />,
+              ) ?? "正在加载…"}
             </pre>
           </section>
           <details className="summary-method">
